@@ -1,0 +1,367 @@
+name: Bootstrap project skeleton
+
+# One-time helper. Run it from the Actions tab; it creates the Android project
+# on a new branch called feat/project-skeleton.
+
+on:
+  workflow_dispatch:
+    inputs:
+      app_id:
+        description: "App id: lowercase letters and dots, e.g. com.yourname.localplayer"
+        required: true
+        default: "com.example.offlinemusic"
+
+permissions:
+  contents: write
+
+jobs:
+  bootstrap:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Create project files
+        env:
+          APP_ID_INPUT: ${{ inputs.app_id }}
+        run: |
+          # Step 2 - Project skeleton for the offline music player (runs inside GitHub Actions).
+          set -euo pipefail
+
+          APP_ID="${APP_ID_INPUT:-com.example.offlinemusic}"
+          APP_NAME="Offline Music Player"
+
+          if ! [[ "$APP_ID" =~ ^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$ ]]; then
+            echo "ERROR: invalid app id '$APP_ID'. Use lowercase letters, digits, underscores and dots, e.g. com.yourname.localplayer"
+            exit 1
+          fi
+
+          if [ ! -d .git ]; then
+            echo "ERROR: run this from the root of your git repo (the folder that contains .git)."
+            exit 1
+          fi
+          if [ -f settings.gradle.kts ]; then
+            echo "ERROR: settings.gradle.kts already exists. Step 2 was probably already run."
+            exit 1
+          fi
+
+          PKG_DIR="app/src/main/java/${APP_ID//.//}"
+          mkdir -p "$PKG_DIR/ui/theme" app/src/main/res/values app/src/main/res/values-night \
+                   gradle
+
+          # ---------- Gradle settings ----------
+          cat > settings.gradle.kts <<'EOF'
+          pluginManagement {
+              repositories {
+                  google {
+                      content {
+                          includeGroupByRegex("com\\.android.*")
+                          includeGroupByRegex("com\\.google.*")
+                          includeGroupByRegex("androidx.*")
+                      }
+                  }
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
+          }
+
+          dependencyResolutionManagement {
+              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+          }
+
+          rootProject.name = "OfflineMusicPlayer"
+          include(":app")
+          EOF
+
+          cat > build.gradle.kts <<'EOF'
+          // Top-level build file. Plugin versions live in gradle/libs.versions.toml
+          plugins {
+              alias(libs.plugins.android.application) apply false
+              alias(libs.plugins.kotlin.android) apply false
+              alias(libs.plugins.kotlin.compose) apply false
+          }
+          EOF
+
+          cat > gradle.properties <<'EOF'
+          org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8
+          org.gradle.caching=true
+          org.gradle.parallel=true
+          android.useAndroidX=true
+          android.nonTransitiveRClass=true
+          kotlin.code.style=official
+          EOF
+
+          # ---------- Version catalog (single source of truth for versions) ----------
+          cat > gradle/libs.versions.toml <<'EOF'
+          [versions]
+          agp = "8.13.2"
+          kotlin = "2.2.21"
+          composeBom = "2026.08.00"
+          activityCompose = "1.11.0"
+
+          [libraries]
+          androidx-compose-bom = { group = "androidx.compose", name = "compose-bom", version.ref = "composeBom" }
+          androidx-compose-ui = { group = "androidx.compose.ui", name = "ui" }
+          androidx-compose-material3 = { group = "androidx.compose.material3", name = "material3" }
+          androidx-activity-compose = { group = "androidx.activity", name = "activity-compose", version.ref = "activityCompose" }
+
+          [plugins]
+          android-application = { id = "com.android.application", version.ref = "agp" }
+          kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
+          kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
+          EOF
+
+          # ---------- App module ----------
+          cat > app/build.gradle.kts <<EOF
+          plugins {
+              alias(libs.plugins.android.application)
+              alias(libs.plugins.kotlin.android)
+              alias(libs.plugins.kotlin.compose)
+          }
+
+          android {
+              namespace = "$APP_ID"
+              compileSdk = 36
+
+              defaultConfig {
+                  applicationId = "$APP_ID"
+                  minSdk = 26
+                  targetSdk = 36
+                  versionCode = 1
+                  versionName = "0.1.0"
+              }
+
+              // A fixed debug key (committed on purpose) so every CI build is signed the
+              // same way and can be installed over the previous one on your phone.
+              // This is NOT the release key. The release key will live in GitHub Secrets.
+              signingConfigs {
+                  getByName("debug") {
+                      storeFile = file("debug.keystore")
+                      storePassword = "android"
+                      keyAlias = "androiddebugkey"
+                      keyPassword = "android"
+                  }
+              }
+
+              buildTypes {
+                  release {
+                      isMinifyEnabled = false
+                  }
+              }
+
+              compileOptions {
+                  sourceCompatibility = JavaVersion.VERSION_17
+                  targetCompatibility = JavaVersion.VERSION_17
+              }
+
+              buildFeatures {
+                  compose = true
+              }
+          }
+
+          kotlin {
+              compilerOptions {
+                  jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+              }
+          }
+
+          dependencies {
+              implementation(platform(libs.androidx.compose.bom))
+              implementation(libs.androidx.activity.compose)
+              implementation(libs.androidx.compose.ui)
+              implementation(libs.androidx.compose.material3)
+          }
+          EOF
+
+          # Note: no INTERNET permission on purpose - this app is fully offline.
+          cat > app/src/main/AndroidManifest.xml <<'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+              <application
+                  android:allowBackup="true"
+                  android:label="@string/app_name"
+                  android:supportsRtl="true"
+                  android:theme="@style/Theme.OfflineMusic">
+
+                  <activity
+                      android:name=".MainActivity"
+                      android:exported="true">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+
+              </application>
+
+          </manifest>
+          EOF
+
+          cat > app/src/main/res/values/strings.xml <<EOF
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <string name="app_name">$APP_NAME</string>
+              <string name="hello_message">Hello, offline music!</string>
+          </resources>
+          EOF
+
+          cat > app/src/main/res/values/themes.xml <<'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <style name="Theme.OfflineMusic" parent="android:Theme.Material.Light.NoActionBar" />
+          </resources>
+          EOF
+
+          cat > app/src/main/res/values-night/themes.xml <<'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <style name="Theme.OfflineMusic" parent="android:Theme.Material.NoActionBar" />
+          </resources>
+          EOF
+
+          cat > "$PKG_DIR/MainActivity.kt" <<EOF
+          package $APP_ID
+
+          import android.os.Bundle
+          import androidx.activity.ComponentActivity
+          import androidx.activity.compose.setContent
+          import androidx.activity.enableEdgeToEdge
+          import androidx.compose.foundation.layout.Box
+          import androidx.compose.foundation.layout.fillMaxSize
+          import androidx.compose.material3.MaterialTheme
+          import androidx.compose.material3.Surface
+          import androidx.compose.material3.Text
+          import androidx.compose.ui.Alignment
+          import androidx.compose.ui.Modifier
+          import androidx.compose.ui.res.stringResource
+          import $APP_ID.ui.theme.OfflineMusicTheme
+
+          class MainActivity : ComponentActivity() {
+              override fun onCreate(savedInstanceState: Bundle?) {
+                  super.onCreate(savedInstanceState)
+                  enableEdgeToEdge()
+                  setContent {
+                      OfflineMusicTheme {
+                          Surface(
+                              modifier = Modifier.fillMaxSize(),
+                              color = MaterialTheme.colorScheme.background,
+                          ) {
+                              Box(
+                                  modifier = Modifier.fillMaxSize(),
+                                  contentAlignment = Alignment.Center,
+                              ) {
+                                  Text(
+                                      text = stringResource(R.string.hello_message),
+                                      style = MaterialTheme.typography.headlineMedium,
+                                  )
+                              }
+                          }
+                      }
+                  }
+              }
+          }
+          EOF
+
+          cat > "$PKG_DIR/ui/theme/Theme.kt" <<EOF
+          package $APP_ID.ui.theme
+
+          import android.os.Build
+          import androidx.compose.foundation.isSystemInDarkTheme
+          import androidx.compose.material3.MaterialTheme
+          import androidx.compose.material3.darkColorScheme
+          import androidx.compose.material3.dynamicDarkColorScheme
+          import androidx.compose.material3.dynamicLightColorScheme
+          import androidx.compose.material3.lightColorScheme
+          import androidx.compose.runtime.Composable
+          import androidx.compose.ui.platform.LocalContext
+
+          @Composable
+          fun OfflineMusicTheme(
+              darkTheme: Boolean = isSystemInDarkTheme(),
+              dynamicColor: Boolean = true,
+              content: @Composable () -> Unit,
+          ) {
+              val colorScheme = when {
+                  dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
+                      val context = LocalContext.current
+                      if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+                  }
+                  darkTheme -> darkColorScheme()
+                  else -> lightColorScheme()
+              }
+
+              MaterialTheme(
+                  colorScheme = colorScheme,
+                  content = content,
+              )
+          }
+          EOF
+
+          # ---------- Fixed debug keystore ----------
+          if [ ! -f app/debug.keystore ]; then
+            if command -v keytool >/dev/null 2>&1; then
+              keytool -genkeypair -keystore app/debug.keystore -storepass android \
+                -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 \
+                -validity 36500 -dname "CN=Android Debug,O=Android,C=US" >/dev/null 2>&1
+              echo "OK: created app/debug.keystore"
+            else
+              echo "WARNING: keytool not found - could not create app/debug.keystore (build will fail until it exists)."
+            fi
+          fi
+
+          # ---------- Gradle wrapper ----------
+          generate_wrapper() {
+            if ! command -v gradle >/dev/null 2>&1 && [ -s "$HOME/.sdkman/bin/sdkman-init.sh" ]; then
+              set +u; source "$HOME/.sdkman/bin/sdkman-init.sh"; set -u
+            fi
+            if ! command -v gradle >/dev/null 2>&1 && type sdk >/dev/null 2>&1; then
+              set +u
+              printf 'y\n' | sdk install gradle 8.13 || true
+              source "$HOME/.sdkman/bin/sdkman-init.sh"
+              set -u
+            fi
+            command -v gradle >/dev/null 2>&1 || return 1
+
+            local tmp
+            tmp="$(mktemp -d)"
+            # Generated in an empty temp folder so Gradle does not need the Android SDK here.
+            (cd "$tmp" && gradle wrapper --gradle-version 8.13 --distribution-type bin) || return 1
+            cp "$tmp/gradlew" "$tmp/gradlew.bat" . || return 1
+            mkdir -p gradle/wrapper
+            cp "$tmp"/gradle/wrapper/* gradle/wrapper/ || return 1
+            chmod +x gradlew
+          }
+
+          if generate_wrapper; then
+            echo "OK: Gradle wrapper created"
+          else
+            echo "WARNING: could not create the Gradle wrapper automatically."
+            echo "         CI will still work (it falls back to a pinned Gradle 8.13). Tell Claude and we'll fix it next."
+          fi
+
+          echo
+          echo "Done. Files created:"
+          git status --short
+          echo
+          echo "Skeleton generated."
+
+      - name: Commit and push branch
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b feat/project-skeleton
+          git add -A
+          git add -f app/debug.keystore
+          git commit -m "feat: add project skeleton and hello screen"
+          git push --force origin feat/project-skeleton
