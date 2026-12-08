@@ -1,5 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Sonora</string>
-    <string name="hello_message">Hello, offline music!</string>
+    <string name="library_title">Songs</string>
+    <plurals name="song_count">
+        <item quantity="one">%d song</item>
+        <item quantity="other">%d songs</item>
+    </plurals>
+    <string name="unknown_artist">Unknown artist</string>
+    <string name="permission_title">Allow access to your music</string>
+    <string name="permission_body">Sonora plays the music stored on this phone. It needs permission to read your audio files. Nothing ever leaves your device.</string>
+    <string name="permission_denied_body">Without permission, Sonora cannot find your songs. You can try again, or turn it on in the app settings.</string>
+    <string name="permission_allow">Allow access</string>
+    <string name="permission_open_settings">Open settings</string>
+    <string name="empty_title">No songs found</string>
+    <string name="empty_body">Sonora could not find any music on this phone. Add some audio files and reopen the app.</string>
+    <string name="error_title">Something went wrong</string>
+    <string name="error_body">Sonora could not read your music library.</string>
+    <string name="retry">Try again</string>
 </resources>
