@@ -2,6 +2,7 @@ package com.nikhil.sonora.data
 
 import android.content.Context
 import android.provider.MediaStore
+import com.nikhil.sonora.domain.MusicFilter
 import com.nikhil.sonora.domain.Song
 import com.nikhil.sonora.domain.cleanMetadata
 import kotlinx.coroutines.Dispatchers
@@ -12,6 +13,9 @@ class MusicRepository(context: Context) {
 
     private val contentResolver = context.applicationContext.contentResolver
 
+    // DATA (the file path) is deprecated on newer Android but still readable,
+    // and we only use it to recognise non-music folders.
+    @Suppress("DEPRECATION")
     suspend fun loadSongs(): List<Song> = withContext(Dispatchers.IO) {
         val projection = arrayOf(
             MediaStore.Audio.Media._ID,
@@ -20,6 +24,7 @@ class MusicRepository(context: Context) {
             MediaStore.Audio.Media.ALBUM,
             MediaStore.Audio.Media.DURATION,
             MediaStore.Audio.Media.DISPLAY_NAME,
+            MediaStore.Audio.Media.DATA,
         )
         // IS_MUSIC skips ringtones, alarms and notification sounds.
         val selection = "${MediaStore.Audio.Media.IS_MUSIC} != 0"
@@ -38,8 +43,13 @@ class MusicRepository(context: Context) {
             val albumColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM)
             val durationColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
             val nameColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DISPLAY_NAME)
+            val dataColumn = cursor.getColumnIndex(MediaStore.Audio.Media.DATA)
 
             while (cursor.moveToNext()) {
+                val durationMs = cursor.getLong(durationColumn)
+                val path = if (dataColumn >= 0) cursor.getString(dataColumn) else null
+                if (!MusicFilter.isLikelyMusic(path, durationMs)) continue
+
                 val fileName = cursor.getString(nameColumn).orEmpty()
                 songs += Song(
                     id = cursor.getLong(idColumn),
@@ -47,7 +57,7 @@ class MusicRepository(context: Context) {
                         ?: fileName.substringBeforeLast('.'),
                     artist = cursor.getString(artistColumn).cleanMetadata(),
                     album = cursor.getString(albumColumn).cleanMetadata(),
-                    durationMs = cursor.getLong(durationColumn),
+                    durationMs = durationMs,
                 )
             }
         }
