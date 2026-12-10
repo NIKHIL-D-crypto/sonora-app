@@ -32,33 +32,36 @@ jobs:
       - name: Restore debug signing key
         run: base64 -d app/debug.keystore.b64 > app/debug.keystore
 
-      - name: Run tests and build debug APK
+      - name: Run tests and build APKs
         run: |
           if [ -f ./gradlew ]; then
             chmod +x ./gradlew
-            ./gradlew testDebugUnitTest assembleDebug --stacktrace
+            ./gradlew testDebugUnitTest assembleDebug assembleRelease --stacktrace
           else
-            gradle testDebugUnitTest assembleDebug --stacktrace
+            gradle testDebugUnitTest assembleDebug assembleRelease --stacktrace
           fi
 
-      - name: Upload debug APK
+      - name: Upload APKs
         uses: actions/upload-artifact@v4
         with:
-          name: app-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: apks
+          path: |
+            app/build/outputs/apk/debug/app-debug.apk
+            app/build/outputs/apk/release/app-release.apk
           retention-days: 14
 
-      # After a merge to main: publish the APK as a downloadable release
-      - name: Publish latest debug APK
+      # After a merge to main: publish both APKs as a downloadable release
+      - name: Publish latest APKs
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
           cp app/build/outputs/apk/debug/app-debug.apk sonora-debug.apk
+          cp app/build/outputs/apk/release/app-release.apk sonora-release.apk
           gh release delete latest-debug --yes --cleanup-tag || true
-          gh release create latest-debug sonora-debug.apk \
+          gh release create latest-debug sonora-debug.apk sonora-release.apk \
             --prerelease \
             --target "$GITHUB_SHA" \
-            --title "Latest debug build" \
-            --notes "Debug build of commit $GITHUB_SHA. Tap sonora-debug.apk below to install."
+            --title "Latest build" \
+            --notes "Build of commit $GITHUB_SHA. sonora-release.apk is the optimized, fast build. sonora-debug.apk is for development."
