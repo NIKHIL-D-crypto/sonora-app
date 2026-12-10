@@ -17,4 +17,6 @@
     <string name="error_title">Something went wrong</string>
     <string name="error_body">Sonora could not read your music library.</string>
     <string name="retry">Try again</string>
+    <string name="play">Play</string>
+    <string name="pause">Pause</string>
 </resources>
