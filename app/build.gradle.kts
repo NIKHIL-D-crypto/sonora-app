@@ -31,7 +31,15 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
+            // Temporary: signed with the debug key so it installs over the debug
+            // build for speed testing. A real release key comes before publishing.
+            signingConfig = signingConfigs.getByName("debug")
         }
     }
 
