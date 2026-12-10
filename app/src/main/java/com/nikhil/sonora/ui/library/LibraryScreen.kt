@@ -9,26 +9,33 @@ import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -44,6 +51,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.nikhil.sonora.R
 import com.nikhil.sonora.domain.Song
 import com.nikhil.sonora.domain.formatDuration
+import com.nikhil.sonora.playback.PlayerUiState
+import com.nikhil.sonora.playback.PlayerViewModel
 
 private val audioPermission: String
     get() = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -56,11 +65,16 @@ private fun hasAudioPermission(context: Context): Boolean =
     context.checkSelfPermission(audioPermission) == PackageManager.PERMISSION_GRANTED
 
 @Composable
-fun LibraryScreen(viewModel: LibraryViewModel = viewModel()) {
+fun LibraryScreen(
+    viewModel: LibraryViewModel = viewModel(),
+    playerViewModel: PlayerViewModel = viewModel(),
+) {
     val context = LocalContext.current
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val playerState by playerViewModel.uiState.collectAsStateWithLifecycle()
     var hasPermission by remember { mutableStateOf(hasAudioPermission(context)) }
     var permissionDenied by remember { mutableStateOf(false) }
+    var askedForNotifications by rememberSaveable { mutableStateOf(false) }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
@@ -68,6 +82,11 @@ fun LibraryScreen(viewModel: LibraryViewModel = viewModel()) {
         hasPermission = granted
         permissionDenied = !granted
     }
+
+    // Needed on Android 13+ to show the "now playing" notification.
+    val notificationLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { }
 
     // The permission can also be changed in system settings, and new music can
     // be added while the app is in the background, so re-check on every resume.
@@ -77,10 +96,32 @@ fun LibraryScreen(viewModel: LibraryViewModel = viewModel()) {
     }
 
     LaunchedEffect(hasPermission) {
-        if (hasPermission) viewModel.refresh()
+        if (hasPermission) {
+            viewModel.refresh()
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                !askedForNotifications &&
+                context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
+                PackageManager.PERMISSION_GRANTED
+            ) {
+                askedForNotifications = true
+                notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
     }
 
-    Scaffold { innerPadding ->
+    val unknownArtist = stringResource(R.string.unknown_artist)
+
+    Scaffold(
+        bottomBar = {
+            if (playerState.hasMedia) {
+                MiniPlayer(
+                    state = playerState,
+                    unknownArtist = unknownArtist,
+                    onToggle = playerViewModel::togglePlayPause,
+                )
+            }
+        },
+    ) { innerPadding ->
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -121,8 +162,52 @@ fun LibraryScreen(viewModel: LibraryViewModel = viewModel()) {
                         }
                     }
 
-                    is LibraryUiState.Ready -> SongList(state.songs)
+                    is LibraryUiState.Ready -> SongList(
+                        songs = state.songs,
+                        onSongClick = { index -> playerViewModel.playSongs(state.songs, index) },
+                    )
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MiniPlayer(
+    state: PlayerUiState,
+    unknownArtist: String,
+    onToggle: () -> Unit,
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        tonalElevation = 3.dp,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(start = 16.dp, top = 8.dp, end = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = state.title,
+                    style = MaterialTheme.typography.bodyLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = state.artist ?: unknownArtist,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            TextButton(onClick = onToggle) {
+                Text(
+                    text = stringResource(if (state.isPlaying) R.string.pause else R.string.play),
+                )
             }
         }
     }
@@ -179,7 +264,10 @@ private fun CenteredMessage(
 }
 
 @Composable
-private fun SongList(songs: List<Song>) {
+private fun SongList(
+    songs: List<Song>,
+    onSongClick: (Int) -> Unit,
+) {
     val resources = LocalContext.current.resources
     val unknownArtist = stringResource(R.string.unknown_artist)
 
@@ -196,16 +284,25 @@ private fun SongList(songs: List<Song>) {
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
         )
         LazyColumn(modifier = Modifier.fillMaxSize()) {
-            items(songs, key = { it.id }) { song ->
-                SongRow(song = song, unknownArtist = unknownArtist)
+            itemsIndexed(songs, key = { _, song -> song.id }) { index, song ->
+                SongRow(
+                    song = song,
+                    unknownArtist = unknownArtist,
+                    onClick = { onSongClick(index) },
+                )
             }
         }
     }
 }
 
 @Composable
-private fun SongRow(song: Song, unknownArtist: String) {
+private fun SongRow(
+    song: Song,
+    unknownArtist: String,
+    onClick: () -> Unit,
+) {
     ListItem(
+        modifier = Modifier.clickable(onClick = onClick),
         headlineContent = {
             Text(text = song.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
         },
