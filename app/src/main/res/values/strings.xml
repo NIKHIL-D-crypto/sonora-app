@@ -19,4 +19,9 @@
     <string name="retry">Try again</string>
     <string name="play">Play</string>
     <string name="pause">Pause</string>
+    <string name="previous">Previous song</string>
+    <string name="next">Next song</string>
+    <string name="shuffle">Shuffle</string>
+    <string name="repeat">Repeat</string>
+    <string name="close">Close</string>
 </resources>
