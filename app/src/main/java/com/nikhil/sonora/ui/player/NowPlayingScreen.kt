@@ -1,0 +1,211 @@
+package com.nikhil.sonora.ui.player
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.media3.common.Player
+import com.nikhil.sonora.R
+import com.nikhil.sonora.domain.formatDuration
+import com.nikhil.sonora.playback.PlayerUiState
+import com.nikhil.sonora.playback.PlayerViewModel
+import kotlinx.coroutines.delay
+
+@Composable
+fun NowPlayingScreen(
+    state: PlayerUiState,
+    playerViewModel: PlayerViewModel,
+    onClose: () -> Unit,
+) {
+    var positionMs by remember { mutableLongStateOf(0L) }
+    var isDragging by remember { mutableStateOf(false) }
+    var dragPositionMs by remember { mutableLongStateOf(0L) }
+
+    // Ask the player for its position twice a second while this screen is open.
+    LaunchedEffect(Unit) {
+        while (true) {
+            if (!isDragging) positionMs = playerViewModel.currentPositionMs()
+            delay(500)
+        }
+    }
+
+    val duration = state.durationMs.coerceAtLeast(0L)
+    val shownPosition = (if (isDragging) dragPositionMs else positionMs).coerceIn(0L, duration)
+    val unknownArtist = stringResource(R.string.unknown_artist)
+    val inactive = MaterialTheme.colorScheme.onSurfaceVariant
+    val active = MaterialTheme.colorScheme.primary
+
+    Surface(modifier = Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .safeDrawingPadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 24.dp, vertical = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Row(modifier = Modifier.fillMaxWidth()) {
+                TextButton(onClick = onClose) {
+                    Text(stringResource(R.string.close))
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // Placeholder until real album art is added in a later step.
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(1f),
+                shape = RoundedCornerShape(28.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant,
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Text(
+                        text = state.title.take(1).uppercase(),
+                        style = MaterialTheme.typography.displayLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(24.dp))
+
+            Text(
+                text = state.title,
+                style = MaterialTheme.typography.headlineSmall,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = listOfNotNull(state.artist ?: unknownArtist, state.album)
+                    .joinToString(" · "),
+                style = MaterialTheme.typography.bodyMedium,
+                color = inactive,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+
+            Spacer(modifier = Modifier.height(24.dp))
+
+            Slider(
+                value = shownPosition.toFloat(),
+                onValueChange = { value ->
+                    isDragging = true
+                    dragPositionMs = value.toLong()
+                },
+                onValueChangeFinished = {
+                    playerViewModel.seekTo(dragPositionMs)
+                    positionMs = dragPositionMs
+                    isDragging = false
+                },
+                valueRange = 0f..maxOf(duration, 1L).toFloat(),
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = formatDuration(shownPosition),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = inactive,
+                )
+                Text(
+                    text = formatDuration(duration),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = inactive,
+                )
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = playerViewModel::toggleShuffle) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_shuffle),
+                        contentDescription = stringResource(R.string.shuffle),
+                        tint = if (state.shuffleEnabled) active else inactive,
+                    )
+                }
+                IconButton(onClick = playerViewModel::skipToPrevious) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_skip_previous),
+                        contentDescription = stringResource(R.string.previous),
+                    )
+                }
+                FilledIconButton(
+                    onClick = playerViewModel::togglePlayPause,
+                    modifier = Modifier.size(72.dp),
+                ) {
+                    Icon(
+                        painter = painterResource(
+                            if (state.isPlaying) R.drawable.ic_pause else R.drawable.ic_play,
+                        ),
+                        contentDescription = stringResource(
+                            if (state.isPlaying) R.string.pause else R.string.play,
+                        ),
+                        modifier = Modifier.size(36.dp),
+                    )
+                }
+                IconButton(onClick = playerViewModel::skipToNext) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_skip_next),
+                        contentDescription = stringResource(R.string.next),
+                    )
+                }
+                IconButton(onClick = playerViewModel::cycleRepeatMode) {
+                    Icon(
+                        painter = painterResource(
+                            if (state.repeatMode == Player.REPEAT_MODE_ONE) {
+                                R.drawable.ic_repeat_one
+                            } else {
+                                R.drawable.ic_repeat
+                            },
+                        ),
+                        contentDescription = stringResource(R.string.repeat),
+                        tint = if (state.repeatMode == Player.REPEAT_MODE_OFF) inactive else active,
+                    )
+                }
+            }
+        }
+    }
+}
