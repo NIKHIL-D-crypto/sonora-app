@@ -5,6 +5,7 @@ import android.content.ComponentName
 import android.content.ContentUris
 import android.provider.MediaStore
 import androidx.lifecycle.AndroidViewModel
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
@@ -21,7 +22,11 @@ data class PlayerUiState(
     val hasMedia: Boolean = false,
     val title: String = "",
     val artist: String? = null,
+    val album: String? = null,
+    val durationMs: Long = 0L,
     val isPlaying: Boolean = false,
+    val shuffleEnabled: Boolean = false,
+    val repeatMode: Int = Player.REPEAT_MODE_OFF,
 )
 
 /** Talks to [PlaybackService] and exposes what is playing to the UI. */
@@ -76,13 +81,47 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    fun skipToNext() {
+        controller?.seekToNext()
+    }
+
+    fun skipToPrevious() {
+        controller?.seekToPrevious()
+    }
+
+    fun seekTo(positionMs: Long) {
+        controller?.seekTo(positionMs)
+    }
+
+    fun toggleShuffle() {
+        val player = controller ?: return
+        player.shuffleModeEnabled = !player.shuffleModeEnabled
+    }
+
+    /** Cycles repeat: off, then repeat all, then repeat one, then off again. */
+    fun cycleRepeatMode() {
+        val player = controller ?: return
+        player.repeatMode = when (player.repeatMode) {
+            Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
+            Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+            else -> Player.REPEAT_MODE_OFF
+        }
+    }
+
+    fun currentPositionMs(): Long = controller?.currentPosition ?: 0L
+
     private fun publish(player: Player) {
         val item = player.currentMediaItem
+        val duration = player.duration
         _uiState.value = PlayerUiState(
             hasMedia = item != null,
             title = item?.mediaMetadata?.title?.toString().orEmpty(),
             artist = item?.mediaMetadata?.artist?.toString(),
+            album = item?.mediaMetadata?.albumTitle?.toString(),
+            durationMs = if (duration == C.TIME_UNSET) 0L else duration,
             isPlaying = player.playWhenReady && player.playbackState != Player.STATE_ENDED,
+            shuffleEnabled = player.shuffleModeEnabled,
+            repeatMode = player.repeatMode,
         )
     }
 
