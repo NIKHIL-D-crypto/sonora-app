@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
@@ -23,13 +24,14 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -40,6 +42,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -53,6 +56,7 @@ import com.nikhil.sonora.domain.Song
 import com.nikhil.sonora.domain.formatDuration
 import com.nikhil.sonora.playback.PlayerUiState
 import com.nikhil.sonora.playback.PlayerViewModel
+import com.nikhil.sonora.ui.player.NowPlayingScreen
 
 private val audioPermission: String
     get() = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -75,6 +79,7 @@ fun LibraryScreen(
     var hasPermission by remember { mutableStateOf(hasAudioPermission(context)) }
     var permissionDenied by remember { mutableStateOf(false) }
     var askedForNotifications by rememberSaveable { mutableStateOf(false) }
+    var showNowPlaying by rememberSaveable { mutableStateOf(false) }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
@@ -87,6 +92,11 @@ fun LibraryScreen(
     val notificationLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { }
+
+    // The system Back button closes the Now Playing screen first.
+    BackHandler(enabled = showNowPlaying) {
+        showNowPlaying = false
+    }
 
     // The permission can also be changed in system settings, and new music can
     // be added while the app is in the background, so re-check on every resume.
@@ -111,61 +121,72 @@ fun LibraryScreen(
 
     val unknownArtist = stringResource(R.string.unknown_artist)
 
-    Scaffold(
-        bottomBar = {
-            if (playerState.hasMedia) {
-                MiniPlayer(
-                    state = playerState,
-                    unknownArtist = unknownArtist,
-                    onToggle = playerViewModel::togglePlayPause,
-                )
-            }
-        },
-    ) { innerPadding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding),
-        ) {
-            if (!hasPermission) {
-                PermissionContent(
-                    denied = permissionDenied,
-                    onRequest = { permissionLauncher.launch(audioPermission) },
-                    onOpenSettings = {
-                        val intent = Intent(
-                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                            Uri.fromParts("package", context.packageName, null),
-                        )
-                        context.startActivity(intent)
-                    },
-                )
-            } else {
-                when (val state = uiState) {
-                    LibraryUiState.Loading -> Box(
-                        modifier = Modifier.fillMaxSize(),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        CircularProgressIndicator()
-                    }
-
-                    LibraryUiState.Empty -> CenteredMessage(
-                        title = stringResource(R.string.empty_title),
-                        body = stringResource(R.string.empty_body),
+    if (showNowPlaying && playerState.hasMedia) {
+        NowPlayingScreen(
+            state = playerState,
+            playerViewModel = playerViewModel,
+            onClose = { showNowPlaying = false },
+        )
+    } else {
+        Scaffold(
+            bottomBar = {
+                if (playerState.hasMedia) {
+                    MiniPlayer(
+                        state = playerState,
+                        unknownArtist = unknownArtist,
+                        onToggle = playerViewModel::togglePlayPause,
+                        onOpen = { showNowPlaying = true },
                     )
-
-                    LibraryUiState.Error -> CenteredMessage(
-                        title = stringResource(R.string.error_title),
-                        body = stringResource(R.string.error_body),
-                    ) {
-                        Button(onClick = viewModel::refresh) {
-                            Text(stringResource(R.string.retry))
+                }
+            },
+        ) { innerPadding ->
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding),
+            ) {
+                if (!hasPermission) {
+                    PermissionContent(
+                        denied = permissionDenied,
+                        onRequest = { permissionLauncher.launch(audioPermission) },
+                        onOpenSettings = {
+                            val intent = Intent(
+                                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                Uri.fromParts("package", context.packageName, null),
+                            )
+                            context.startActivity(intent)
+                        },
+                    )
+                } else {
+                    when (val state = uiState) {
+                        LibraryUiState.Loading -> Box(
+                            modifier = Modifier.fillMaxSize(),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            CircularProgressIndicator()
                         }
-                    }
 
-                    is LibraryUiState.Ready -> SongList(
-                        songs = state.songs,
-                        onSongClick = { index -> playerViewModel.playSongs(state.songs, index) },
-                    )
+                        LibraryUiState.Empty -> CenteredMessage(
+                            title = stringResource(R.string.empty_title),
+                            body = stringResource(R.string.empty_body),
+                        )
+
+                        LibraryUiState.Error -> CenteredMessage(
+                            title = stringResource(R.string.error_title),
+                            body = stringResource(R.string.error_body),
+                        ) {
+                            Button(onClick = viewModel::refresh) {
+                                Text(stringResource(R.string.retry))
+                            }
+                        }
+
+                        is LibraryUiState.Ready -> SongList(
+                            songs = state.songs,
+                            onSongClick = { index ->
+                                playerViewModel.playSongs(state.songs, index)
+                            },
+                        )
+                    }
                 }
             }
         }
@@ -177,6 +198,7 @@ private fun MiniPlayer(
     state: PlayerUiState,
     unknownArtist: String,
     onToggle: () -> Unit,
+    onOpen: () -> Unit,
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -185,6 +207,7 @@ private fun MiniPlayer(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .clickable(onClick = onOpen)
                 .navigationBarsPadding()
                 .padding(start = 16.dp, top = 8.dp, end = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -204,9 +227,14 @@ private fun MiniPlayer(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            TextButton(onClick = onToggle) {
-                Text(
-                    text = stringResource(if (state.isPlaying) R.string.pause else R.string.play),
+            IconButton(onClick = onToggle) {
+                Icon(
+                    painter = painterResource(
+                        if (state.isPlaying) R.drawable.ic_pause else R.drawable.ic_play,
+                    ),
+                    contentDescription = stringResource(
+                        if (state.isPlaying) R.string.pause else R.string.play,
+                    ),
                 )
             }
         }
