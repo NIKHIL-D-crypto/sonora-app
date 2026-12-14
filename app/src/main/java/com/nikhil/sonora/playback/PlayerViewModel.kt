@@ -20,6 +20,8 @@ import kotlinx.coroutines.flow.asStateFlow
 
 data class PlayerUiState(
     val hasMedia: Boolean = false,
+    val hasMedia: Boolean = false,
+    val mediaId: String = "",
     val title: String = "",
     val artist: String? = null,
     val album: String? = null,
@@ -115,6 +117,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         val duration = player.duration
         _uiState.value = PlayerUiState(
             hasMedia = item != null,
+            hasMedia = item != null,
+            mediaId = item?.mediaId.orEmpty(),
             title = item?.mediaMetadata?.title?.toString().orEmpty(),
             artist = item?.mediaMetadata?.artist?.toString(),
             album = item?.mediaMetadata?.albumTitle?.toString(),
