@@ -20,7 +20,6 @@ import kotlinx.coroutines.flow.asStateFlow
 
 data class PlayerUiState(
     val hasMedia: Boolean = false,
-    val hasMedia: Boolean = false,
     val mediaId: String = "",
     val title: String = "",
     val artist: String? = null,
