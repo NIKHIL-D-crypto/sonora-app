@@ -48,6 +48,8 @@ import kotlinx.coroutines.delay
 fun NowPlayingScreen(
     state: PlayerUiState,
     playerViewModel: PlayerViewModel,
+    isFavorite: Boolean,
+    onToggleFavorite: () -> Unit,
     onClose: () -> Unit,
 ) {
     var positionMs by remember { mutableLongStateOf(0L) }
@@ -77,11 +79,26 @@ fun NowPlayingScreen(
                 .padding(horizontal = 24.dp, vertical = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Row(modifier = Modifier.fillMaxWidth()) {
+        Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 TextButton(onClick = onClose) {
                     Text(stringResource(R.string.close))
                 }
-            }
+                Spacer(modifier = Modifier.weight(1f))
+                IconButton(onClick = onToggleFavorite) {
+                    Icon(
+                        painter = painterResource(
+                            if (isFavorite) R.drawable.ic_favorite else R.drawable.ic_favorite_border,
+                        ),
+                        contentDescription = stringResource(
+                            if (isFavorite) R.string.favorite_remove else R.string.favorite_add,
+                        ),
+                        tint = if (isFavorite) active else inactive,
+                    )
+                }
+                        }
 
             Spacer(modifier = Modifier.height(16.dp))
 
