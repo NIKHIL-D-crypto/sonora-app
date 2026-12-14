@@ -18,20 +18,27 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -42,8 +49,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -53,6 +62,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.nikhil.sonora.R
 import com.nikhil.sonora.domain.Song
+import com.nikhil.sonora.domain.SortOrder
 import com.nikhil.sonora.domain.formatDuration
 import com.nikhil.sonora.playback.PlayerUiState
 import com.nikhil.sonora.playback.PlayerViewModel
@@ -67,6 +77,14 @@ private val audioPermission: String
 
 private fun hasAudioPermission(context: Context): Boolean =
     context.checkSelfPermission(audioPermission) == PackageManager.PERMISSION_GRANTED
+
+private fun SortOrder.labelRes(): Int = when (this) {
+    SortOrder.TITLE -> R.string.sort_title
+    SortOrder.ARTIST -> R.string.sort_artist
+    SortOrder.ALBUM -> R.string.sort_album
+    SortOrder.RECENTLY_ADDED -> R.string.sort_recent
+    SortOrder.DURATION -> R.string.sort_duration
+}
 
 @Composable
 fun LibraryScreen(
@@ -143,7 +161,8 @@ fun LibraryScreen(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(innerPadding),
+                    .padding(innerPadding)
+                    .imePadding(),
             ) {
                 if (!hasPermission) {
                     PermissionContent(
@@ -181,7 +200,9 @@ fun LibraryScreen(
                         }
 
                         is LibraryUiState.Ready -> SongList(
-                            songs = state.songs,
+                            state = state,
+                            onQueryChange = viewModel::onQueryChange,
+                            onSortChange = viewModel::onSortChange,
                             onSongClick = { index ->
                                 playerViewModel.playSongs(state.songs, index)
                             },
@@ -293,11 +314,21 @@ private fun CenteredMessage(
 
 @Composable
 private fun SongList(
-    songs: List<Song>,
+    state: LibraryUiState.Ready,
+    onQueryChange: (String) -> Unit,
+    onSortChange: (SortOrder) -> Unit,
     onSongClick: (Int) -> Unit,
 ) {
     val resources = LocalContext.current.resources
+    val focusManager = LocalFocusManager.current
     val unknownArtist = stringResource(R.string.unknown_artist)
+    var menuOpen by remember { mutableStateOf(false) }
+
+    val countText = if (state.query.isBlank()) {
+        resources.getQuantityString(R.plurals.song_count, state.totalCount, state.totalCount)
+    } else {
+        resources.getString(R.string.search_result_count, state.songs.size, state.totalCount)
+    }
 
     Column(modifier = Modifier.fillMaxSize()) {
         Text(
@@ -306,18 +337,76 @@ private fun SongList(
             modifier = Modifier.padding(start = 16.dp, top = 16.dp, end = 16.dp),
         )
         Text(
-            text = resources.getQuantityString(R.plurals.song_count, songs.size, songs.size),
+            text = countText,
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
         )
-        LazyColumn(modifier = Modifier.fillMaxSize()) {
-            itemsIndexed(songs, key = { _, song -> song.id }) { index, song ->
-                SongRow(
-                    song = song,
-                    unknownArtist = unknownArtist,
-                    onClick = { onSongClick(index) },
+
+        OutlinedTextField(
+            value = state.query,
+            onValueChange = onQueryChange,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 4.dp),
+            singleLine = true,
+            placeholder = { Text(stringResource(R.string.search_hint)) },
+            trailingIcon = {
+                if (state.query.isNotEmpty()) {
+                    IconButton(onClick = { onQueryChange("") }) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_close),
+                            contentDescription = stringResource(R.string.clear_search),
+                        )
+                    }
+                }
+            },
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
+        )
+
+        Box(modifier = Modifier.padding(horizontal = 8.dp)) {
+            TextButton(onClick = { menuOpen = true }) {
+                Text(
+                    text = stringResource(
+                        R.string.sort_by,
+                        stringResource(state.sortOrder.labelRes()),
+                    ),
                 )
+            }
+            DropdownMenu(
+                expanded = menuOpen,
+                onDismissRequest = { menuOpen = false },
+            ) {
+                SortOrder.entries.forEach { order ->
+                    DropdownMenuItem(
+                        text = { Text(stringResource(order.labelRes())) },
+                        onClick = {
+                            onSortChange(order)
+                            menuOpen = false
+                        },
+                    )
+                }
+            }
+        }
+
+        if (state.songs.isEmpty()) {
+            CenteredMessage(
+                title = stringResource(R.string.no_matches_title),
+                body = stringResource(R.string.no_matches_body),
+            )
+        } else {
+            LazyColumn(modifier = Modifier.fillMaxSize()) {
+                itemsIndexed(state.songs, key = { _, song -> song.id }) { index, song ->
+                    SongRow(
+                        song = song,
+                        unknownArtist = unknownArtist,
+                        onClick = {
+                            focusManager.clearFocus()
+                            onSongClick(index)
+                        },
+                    )
+                }
             }
         }
     }
