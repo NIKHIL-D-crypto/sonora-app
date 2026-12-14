@@ -24,6 +24,7 @@ class MusicRepository(context: Context) {
             MediaStore.Audio.Media.ALBUM,
             MediaStore.Audio.Media.DURATION,
             MediaStore.Audio.Media.DISPLAY_NAME,
+            MediaStore.Audio.Media.DATE_ADDED,
             MediaStore.Audio.Media.DATA,
         )
         // IS_MUSIC skips ringtones, alarms and notification sounds.
@@ -43,6 +44,7 @@ class MusicRepository(context: Context) {
             val albumColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM)
             val durationColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
             val nameColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DISPLAY_NAME)
+            val addedColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_ADDED)
             val dataColumn = cursor.getColumnIndex(MediaStore.Audio.Media.DATA)
 
             while (cursor.moveToNext()) {
@@ -58,9 +60,11 @@ class MusicRepository(context: Context) {
                     artist = cursor.getString(artistColumn).cleanMetadata(),
                     album = cursor.getString(albumColumn).cleanMetadata(),
                     durationMs = durationMs,
+                    dateAddedSec = cursor.getLong(addedColumn),
                 )
             }
         }
-        songs.sortedBy { it.title.lowercase() }
+        // Sorting and searching happen in the ViewModel, so return the raw list.
+        songs
     }
 }

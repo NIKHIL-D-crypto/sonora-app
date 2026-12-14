@@ -6,6 +6,17 @@
         <item quantity="one">%d song</item>
         <item quantity="other">%d songs</item>
     </plurals>
+    <string name="search_result_count">%1$d of %2$d songs</string>
+    <string name="search_hint">Search songs, artists, albums</string>
+    <string name="clear_search">Clear search</string>
+    <string name="no_matches_title">No matches</string>
+    <string name="no_matches_body">Try a different search.</string>
+    <string name="sort_by">Sort by: %1$s</string>
+    <string name="sort_title">Title</string>
+    <string name="sort_artist">Artist</string>
+    <string name="sort_album">Album</string>
+    <string name="sort_recent">Recently added</string>
+    <string name="sort_duration">Longest first</string>
     <string name="unknown_artist">Unknown artist</string>
     <string name="permission_title">Allow access to your music</string>
     <string name="permission_body">Sonora plays the music stored on this phone. It needs permission to read your audio files. Nothing ever leaves your device.</string>

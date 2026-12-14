@@ -9,6 +9,7 @@ data class Song(
     val artist: String?,
     val album: String?,
     val durationMs: Long,
+    val dateAddedSec: Long = 0L,
 )
 
 /** Formats a duration as m:ss, or h:mm:ss for an hour or longer. */
