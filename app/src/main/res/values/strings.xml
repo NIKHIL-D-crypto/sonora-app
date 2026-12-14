@@ -11,6 +11,12 @@
     <string name="clear_search">Clear search</string>
     <string name="no_matches_title">No matches</string>
     <string name="no_matches_body">Try a different search.</string>
+    <string name="filter_all">All</string>
+    <string name="filter_favorites">Favorites</string>
+    <string name="favorite_add">Add to favorites</string>
+    <string name="favorite_remove">Remove from favorites</string>
+    <string name="favorites_empty_title">No favorites yet</string>
+    <string name="favorites_empty_body">Tap the heart on a song to add it here.</string>
     <string name="sort_by">Sort by: %1$s</string>
     <string name="sort_title">Title</string>
     <string name="sort_artist">Artist</string>
