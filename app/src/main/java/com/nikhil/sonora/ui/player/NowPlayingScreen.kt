@@ -79,7 +79,7 @@ fun NowPlayingScreen(
                 .padding(horizontal = 24.dp, vertical = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-        Row(
+            Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -98,7 +98,7 @@ fun NowPlayingScreen(
                         tint = if (isFavorite) active else inactive,
                     )
                 }
-                        }
+            }
 
             Spacer(modifier = Modifier.height(16.dp))
 
