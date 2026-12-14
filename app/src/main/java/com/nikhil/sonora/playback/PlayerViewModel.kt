@@ -116,7 +116,6 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         val duration = player.duration
         _uiState.value = PlayerUiState(
             hasMedia = item != null,
-            hasMedia = item != null,
             mediaId = item?.mediaId.orEmpty(),
             title = item?.mediaMetadata?.title?.toString().orEmpty(),
             artist = item?.mediaMetadata?.artist?.toString(),
