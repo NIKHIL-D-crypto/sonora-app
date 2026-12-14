@@ -93,6 +93,7 @@ fun LibraryScreen(
 ) {
     val context = LocalContext.current
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val favoriteIds by viewModel.favoriteIds.collectAsStateWithLifecycle()
     val playerState by playerViewModel.uiState.collectAsStateWithLifecycle()
     var hasPermission by remember { mutableStateOf(hasAudioPermission(context)) }
     var permissionDenied by remember { mutableStateOf(false) }
@@ -140,9 +141,14 @@ fun LibraryScreen(
     val unknownArtist = stringResource(R.string.unknown_artist)
 
     if (showNowPlaying && playerState.hasMedia) {
+        val playingSongId = playerState.mediaId.toLongOrNull()
         NowPlayingScreen(
             state = playerState,
             playerViewModel = playerViewModel,
+            isFavorite = playingSongId != null && playingSongId in favoriteIds,
+            onToggleFavorite = {
+                if (playingSongId != null) viewModel.toggleFavorite(playingSongId)
+            },
             onClose = { showNowPlaying = false },
         )
     } else {
@@ -203,6 +209,8 @@ fun LibraryScreen(
                             state = state,
                             onQueryChange = viewModel::onQueryChange,
                             onSortChange = viewModel::onSortChange,
+                            onFavoritesOnlyChange = viewModel::onFavoritesOnlyChange,
+                            onToggleFavorite = viewModel::toggleFavorite,
                             onSongClick = { index ->
                                 playerViewModel.playSongs(state.songs, index)
                             },
@@ -313,10 +321,25 @@ private fun CenteredMessage(
 }
 
 @Composable
+private fun FilterButton(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    if (selected) {
+        Button(onClick = onClick) { Text(label) }
+    } else {
+        OutlinedButton(onClick = onClick) { Text(label) }
+    }
+}
+
+@Composable
 private fun SongList(
     state: LibraryUiState.Ready,
     onQueryChange: (String) -> Unit,
     onSortChange: (SortOrder) -> Unit,
+    onFavoritesOnlyChange: (Boolean) -> Unit,
+    onToggleFavorite: (Long) -> Unit,
     onSongClick: (Int) -> Unit,
 ) {
     val resources = LocalContext.current.resources
@@ -342,6 +365,22 @@ private fun SongList(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
         )
+
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            FilterButton(
+                label = stringResource(R.string.filter_all),
+                selected = !state.favoritesOnly,
+                onClick = { onFavoritesOnlyChange(false) },
+            )
+            FilterButton(
+                label = stringResource(R.string.filter_favorites),
+                selected = state.favoritesOnly,
+                onClick = { onFavoritesOnlyChange(true) },
+            )
+        }
 
         OutlinedTextField(
             value = state.query,
@@ -391,16 +430,25 @@ private fun SongList(
         }
 
         if (state.songs.isEmpty()) {
-            CenteredMessage(
-                title = stringResource(R.string.no_matches_title),
-                body = stringResource(R.string.no_matches_body),
-            )
+            if (state.favoritesOnly && state.query.isBlank()) {
+                CenteredMessage(
+                    title = stringResource(R.string.favorites_empty_title),
+                    body = stringResource(R.string.favorites_empty_body),
+                )
+            } else {
+                CenteredMessage(
+                    title = stringResource(R.string.no_matches_title),
+                    body = stringResource(R.string.no_matches_body),
+                )
+            }
         } else {
             LazyColumn(modifier = Modifier.fillMaxSize()) {
                 itemsIndexed(state.songs, key = { _, song -> song.id }) { index, song ->
                     SongRow(
                         song = song,
                         unknownArtist = unknownArtist,
+                        isFavorite = song.id in state.favoriteIds,
+                        onToggleFavorite = { onToggleFavorite(song.id) },
                         onClick = {
                             focusManager.clearFocus()
                             onSongClick(index)
@@ -416,6 +464,8 @@ private fun SongList(
 private fun SongRow(
     song: Song,
     unknownArtist: String,
+    isFavorite: Boolean,
+    onToggleFavorite: () -> Unit,
     onClick: () -> Unit,
 ) {
     ListItem(
@@ -432,7 +482,24 @@ private fun SongRow(
             )
         },
         trailingContent = {
-            Text(text = formatDuration(song.durationMs))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(text = formatDuration(song.durationMs))
+                IconButton(onClick = onToggleFavorite) {
+                    Icon(
+                        painter = painterResource(
+                            if (isFavorite) R.drawable.ic_favorite else R.drawable.ic_favorite_border,
+                        ),
+                        contentDescription = stringResource(
+                            if (isFavorite) R.string.favorite_remove else R.string.favorite_add,
+                        ),
+                        tint = if (isFavorite) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                    )
+                }
+            }
         },
     )
 }
