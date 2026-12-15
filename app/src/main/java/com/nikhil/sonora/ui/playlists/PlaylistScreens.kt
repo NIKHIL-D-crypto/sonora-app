@@ -1,5 +1,7 @@
 package com.nikhil.sonora.ui.playlists
 
+import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,7 +14,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -40,11 +41,23 @@ import com.nikhil.sonora.ui.components.CenteredMessage
 import com.nikhil.sonora.ui.components.SongRow
 import com.nikhil.sonora.ui.components.songCountText
 
-/** The Playlists tab: all playlists plus a button to create one. [playlists] is null while loading. */
+/** Built-in lists made from your listening history. They cannot be edited. */
+enum class SmartList(@StringRes val title: Int, @DrawableRes val icon: Int) {
+    RECENT(R.string.recently_played, R.drawable.ic_history),
+    MOST_PLAYED(R.string.most_played, R.drawable.ic_trending_up),
+}
+
+/**
+ * The Playlists tab: the built-in lists, then your playlists, plus a button to create one.
+ * [playlists] is null while the database is still loading.
+ */
 @Composable
 fun PlaylistsScreen(
     playlists: List<PlaylistSummary>?,
+    recentCount: Int,
+    mostPlayedCount: Int,
     onOpen: (Long) -> Unit,
+    onOpenSmart: (SmartList) -> Unit,
     onCreate: (String) -> Unit,
 ) {
     var showCreate by rememberSaveable { mutableStateOf(false) }
@@ -62,38 +75,44 @@ fun PlaylistsScreen(
             Text(stringResource(R.string.new_playlist))
         }
 
-        when {
-            playlists == null -> Box(
-                modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center,
-            ) {
-                CircularProgressIndicator()
+        LazyColumn(modifier = Modifier.fillMaxSize()) {
+            item(key = "smart_recent") {
+                SmartListRow(SmartList.RECENT, recentCount, onOpenSmart)
+            }
+            item(key = "smart_most_played") {
+                SmartListRow(SmartList.MOST_PLAYED, mostPlayedCount, onOpenSmart)
             }
 
-            playlists.isEmpty() -> CenteredMessage(
-                title = stringResource(R.string.playlists_empty_title),
-                body = stringResource(R.string.playlists_empty_body),
-            )
-
-            else -> LazyColumn(modifier = Modifier.fillMaxSize()) {
-                items(playlists, key = { it.id }) { playlist ->
-                    ListItem(
-                        modifier = Modifier.clickable { onOpen(playlist.id) },
-                        leadingContent = {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_queue_music),
-                                contentDescription = null,
-                            )
-                        },
-                        headlineContent = {
-                            Text(
-                                text = playlist.name,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        },
-                        supportingContent = { Text(songCountText(playlist.songCount)) },
-                    )
+            if (playlists != null) {
+                if (playlists.isEmpty()) {
+                    item(key = "no_playlists") {
+                        Text(
+                            text = stringResource(R.string.playlists_empty_body),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(16.dp),
+                        )
+                    }
+                } else {
+                    items(playlists, key = { it.id }) { playlist ->
+                        ListItem(
+                            modifier = Modifier.clickable { onOpen(playlist.id) },
+                            leadingContent = {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_queue_music),
+                                    contentDescription = null,
+                                )
+                            },
+                            headlineContent = {
+                                Text(
+                                    text = playlist.name,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
+                            supportingContent = { Text(songCountText(playlist.songCount)) },
+                        )
+                    }
                 }
             }
         }
@@ -113,7 +132,29 @@ fun PlaylistsScreen(
     }
 }
 
-/** One playlist: play it, shuffle it, remove songs, rename or delete it. */
+@Composable
+private fun SmartListRow(
+    smart: SmartList,
+    count: Int,
+    onOpen: (SmartList) -> Unit,
+) {
+    ListItem(
+        modifier = Modifier.clickable { onOpen(smart) },
+        leadingContent = {
+            Icon(
+                painter = painterResource(smart.icon),
+                contentDescription = null,
+            )
+        },
+        headlineContent = { Text(stringResource(smart.title)) },
+        supportingContent = { Text(songCountText(count)) },
+    )
+}
+
+/**
+ * One list of songs: play it, shuffle it and, when [editable], also remove songs,
+ * rename or delete it. The built-in lists use editable = false.
+ */
 @Composable
 fun PlaylistDetailScreen(
     name: String,
@@ -124,9 +165,10 @@ fun PlaylistDetailScreen(
     onShuffle: (List<Song>) -> Unit,
     onToggleFavorite: (Long) -> Unit,
     onAddToPlaylist: (Song) -> Unit,
-    onRemoveSong: (Long) -> Unit,
-    onRename: (String) -> Unit,
-    onDelete: () -> Unit,
+    editable: Boolean = true,
+    onRemoveSong: (Long) -> Unit = {},
+    onRename: (String) -> Unit = {},
+    onDelete: () -> Unit = {},
 ) {
     val unknownArtist = stringResource(R.string.unknown_artist)
     var menuOpen by remember { mutableStateOf(false) }
@@ -153,31 +195,33 @@ fun PlaylistDetailScreen(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
-            Box {
-                IconButton(onClick = { menuOpen = true }) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_more_vert),
-                        contentDescription = stringResource(R.string.more_options),
-                    )
-                }
-                DropdownMenu(
-                    expanded = menuOpen,
-                    onDismissRequest = { menuOpen = false },
-                ) {
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.rename)) },
-                        onClick = {
-                            menuOpen = false
-                            showRename = true
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.delete)) },
-                        onClick = {
-                            menuOpen = false
-                            showDelete = true
-                        },
-                    )
+            if (editable) {
+                Box {
+                    IconButton(onClick = { menuOpen = true }) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_more_vert),
+                            contentDescription = stringResource(R.string.more_options),
+                        )
+                    }
+                    DropdownMenu(
+                        expanded = menuOpen,
+                        onDismissRequest = { menuOpen = false },
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.rename)) },
+                            onClick = {
+                                menuOpen = false
+                                showRename = true
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.delete)) },
+                            onClick = {
+                                menuOpen = false
+                                showDelete = true
+                            },
+                        )
+                    }
                 }
             }
         }
@@ -209,12 +253,21 @@ fun PlaylistDetailScreen(
 
         if (songs.isEmpty()) {
             CenteredMessage(
-                title = stringResource(R.string.playlist_empty_title),
-                body = stringResource(R.string.playlist_empty_body),
+                title = stringResource(
+                    if (editable) R.string.playlist_empty_title else R.string.smart_empty_title,
+                ),
+                body = stringResource(
+                    if (editable) R.string.playlist_empty_body else R.string.smart_empty_body,
+                ),
             )
         } else {
             LazyColumn(modifier = Modifier.fillMaxSize()) {
                 itemsIndexed(songs, key = { _, song -> song.id }) { index, song ->
+                    val removeAction: (() -> Unit)? = if (editable) {
+                        { onRemoveSong(song.id) }
+                    } else {
+                        null
+                    }
                     SongRow(
                         song = song,
                         unknownArtist = unknownArtist,
@@ -222,7 +275,7 @@ fun PlaylistDetailScreen(
                         onToggleFavorite = { onToggleFavorite(song.id) },
                         onClick = { onPlay(songs, index) },
                         onAddToPlaylist = { onAddToPlaylist(song) },
-                        onRemoveFromPlaylist = { onRemoveSong(song.id) },
+                        onRemoveFromPlaylist = removeAction,
                     )
                 }
             }
