@@ -73,4 +73,9 @@
     <string name="shuffle_play">Shuffle</string>
     <string name="delete_playlist_title">Delete playlist?</string>
     <string name="delete_playlist_body">%1$s will be deleted. The songs themselves stay on your phone.</string>
+
+    <string name="recently_played">Recently played</string>
+    <string name="most_played">Most played</string>
+    <string name="smart_empty_title">Nothing here yet</string>
+    <string name="smart_empty_body">Songs show up here after you have listened to them for a while.</string>
 </resources>

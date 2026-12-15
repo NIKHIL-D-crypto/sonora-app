@@ -55,6 +55,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.nikhil.sonora.R
 import com.nikhil.sonora.domain.Song
 import com.nikhil.sonora.domain.cleanPlaylistName
+import com.nikhil.sonora.domain.mostPlayed
+import com.nikhil.sonora.domain.recentlyPlayed
 import com.nikhil.sonora.domain.songsInPlaylist
 import com.nikhil.sonora.playback.PlayerUiState
 import com.nikhil.sonora.playback.PlayerViewModel
@@ -67,6 +69,7 @@ import com.nikhil.sonora.ui.playlists.AddToPlaylistDialog
 import com.nikhil.sonora.ui.playlists.NamePlaylistDialog
 import com.nikhil.sonora.ui.playlists.PlaylistDetailScreen
 import com.nikhil.sonora.ui.playlists.PlaylistsScreen
+import com.nikhil.sonora.ui.playlists.SmartList
 import kotlinx.coroutines.launch
 
 private enum class Tab(@StringRes val label: Int, @DrawableRes val icon: Int) {
@@ -99,6 +102,7 @@ fun SonoraApp(
     val favoriteIds by libraryViewModel.favoriteIds.collectAsStateWithLifecycle()
     val playlists by libraryViewModel.playlists.collectAsStateWithLifecycle()
     val playlistEntries by libraryViewModel.playlistEntries.collectAsStateWithLifecycle()
+    val playStats by libraryViewModel.playStats.collectAsStateWithLifecycle()
     val playerState by playerViewModel.uiState.collectAsStateWithLifecycle()
 
     var hasPermission by remember { mutableStateOf(hasAudioPermission(context)) }
@@ -107,6 +111,7 @@ fun SonoraApp(
     var showNowPlaying by rememberSaveable { mutableStateOf(false) }
     var tabIndex by rememberSaveable { mutableIntStateOf(0) }
     var openPlaylistId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var openSmartIndex by rememberSaveable { mutableIntStateOf(-1) }
     var songToAdd by remember { mutableStateOf<Song?>(null) }
     var songForNewPlaylist by remember { mutableStateOf<Song?>(null) }
 
@@ -129,12 +134,15 @@ fun SonoraApp(
         ActivityResultContracts.RequestPermission(),
     ) { }
 
-    // The system Back button closes Now Playing first, then an open playlist.
+    // The system Back button closes Now Playing first, then an open playlist or built-in list.
     BackHandler(enabled = showNowPlaying) {
         showNowPlaying = false
     }
-    BackHandler(enabled = !showNowPlaying && tab == Tab.PLAYLISTS && openPlaylist != null) {
-        openPlaylistId = null
+    BackHandler(
+        enabled = !showNowPlaying && tab == Tab.PLAYLISTS &&
+            (openPlaylist != null || openSmartIndex >= 0),
+    ) {
+        if (openSmartIndex >= 0) openSmartIndex = -1 else openPlaylistId = null
     }
 
     // The permission can also be changed in system settings, and new music can
@@ -156,6 +164,12 @@ fun SonoraApp(
                 notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
             }
         }
+    }
+
+    // Once the library is known, put the last session's queue back (paused). Runs only once.
+    LaunchedEffect(libraryState) {
+        val ready = libraryState as? LibraryUiState.Ready ?: return@LaunchedEffect
+        playerViewModel.restoreSession(ready.songs)
     }
 
     val unknownArtist = stringResource(R.string.unknown_artist)
@@ -190,8 +204,11 @@ fun SonoraApp(
                                 NavigationBarItem(
                                     selected = entry == tab,
                                     onClick = {
-                                        // Tapping the current tab again leaves an open playlist.
-                                        if (entry == tab) openPlaylistId = null
+                                        // Tapping the current tab again leaves an open list.
+                                        if (entry == tab) {
+                                            openPlaylistId = null
+                                            openSmartIndex = -1
+                                        }
                                         tabIndex = entry.ordinal
                                     },
                                     icon = {
@@ -265,38 +282,63 @@ fun SonoraApp(
                         }
 
                         Tab.PLAYLISTS -> {
+                            val allSongs = (libraryState as? LibraryUiState.Ready)?.songs.orEmpty()
+                            val songsById = remember(allSongs) { allSongs.associateBy { it.id } }
+                            val recentSongs = remember(playStats, songsById) {
+                                recentlyPlayed(playStats, songsById)
+                            }
+                            val mostPlayedSongs = remember(playStats, songsById) {
+                                mostPlayed(playStats, songsById)
+                            }
+                            val smart = SmartList.entries.getOrNull(openSmartIndex)
                             val open = openPlaylist
-                            if (open == null) {
-                                PlaylistsScreen(
-                                    playlists = playlists,
-                                    onOpen = { openPlaylistId = it },
-                                    onCreate = libraryViewModel::createPlaylist,
-                                )
-                            } else {
-                                val allSongs = (libraryState as? LibraryUiState.Ready)?.songs.orEmpty()
-                                val songsById = remember(allSongs) { allSongs.associateBy { it.id } }
-                                val playlistSongs = remember(playlistEntries, open.id, songsById) {
-                                    songsInPlaylist(playlistEntries, open.id, songsById)
-                                }
-                                PlaylistDetailScreen(
-                                    name = open.name,
-                                    songs = playlistSongs,
+
+                            when {
+                                smart != null -> PlaylistDetailScreen(
+                                    name = stringResource(smart.title),
+                                    songs = if (smart == SmartList.RECENT) recentSongs else mostPlayedSongs,
                                     favoriteIds = favoriteIds,
-                                    onBack = { openPlaylistId = null },
+                                    onBack = { openSmartIndex = -1 },
                                     onPlay = playerViewModel::playSongs,
                                     onShuffle = { queue -> playerViewModel.playSongs(queue.shuffled(), 0) },
                                     onToggleFavorite = libraryViewModel::toggleFavorite,
                                     onAddToPlaylist = { songToAdd = it },
-                                    onRemoveSong = { songId ->
-                                        libraryViewModel.removeFromPlaylist(open.id, songId)
-                                    },
-                                    onRename = { newName ->
-                                        libraryViewModel.renamePlaylist(open.id, newName)
-                                    },
-                                    onDelete = {
-                                        openPlaylistId = null
-                                        libraryViewModel.deletePlaylist(open.id)
-                                    },
+                                    editable = false,
+                                )
+
+                                open != null -> {
+                                    val playlistSongs = remember(playlistEntries, open.id, songsById) {
+                                        songsInPlaylist(playlistEntries, open.id, songsById)
+                                    }
+                                    PlaylistDetailScreen(
+                                        name = open.name,
+                                        songs = playlistSongs,
+                                        favoriteIds = favoriteIds,
+                                        onBack = { openPlaylistId = null },
+                                        onPlay = playerViewModel::playSongs,
+                                        onShuffle = { queue -> playerViewModel.playSongs(queue.shuffled(), 0) },
+                                        onToggleFavorite = libraryViewModel::toggleFavorite,
+                                        onAddToPlaylist = { songToAdd = it },
+                                        onRemoveSong = { songId ->
+                                            libraryViewModel.removeFromPlaylist(open.id, songId)
+                                        },
+                                        onRename = { newName ->
+                                            libraryViewModel.renamePlaylist(open.id, newName)
+                                        },
+                                        onDelete = {
+                                            openPlaylistId = null
+                                            libraryViewModel.deletePlaylist(open.id)
+                                        },
+                                    )
+                                }
+
+                                else -> PlaylistsScreen(
+                                    playlists = playlists,
+                                    recentCount = recentSongs.size,
+                                    mostPlayedCount = mostPlayedSongs.size,
+                                    onOpen = { openPlaylistId = it },
+                                    onOpenSmart = { openSmartIndex = it.ordinal },
+                                    onCreate = libraryViewModel::createPlaylist,
                                 )
                             }
                         }

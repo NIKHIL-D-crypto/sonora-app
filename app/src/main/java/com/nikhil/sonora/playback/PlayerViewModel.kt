@@ -5,6 +5,7 @@ import android.content.ComponentName
 import android.content.ContentUris
 import android.provider.MediaStore
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
@@ -13,10 +14,15 @@ import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.MoreExecutors
+import com.nikhil.sonora.data.ListeningRepository
+import com.nikhil.sonora.data.db.AppDatabase
 import com.nikhil.sonora.domain.Song
+import com.nikhil.sonora.domain.restoreQueue
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 
 data class PlayerUiState(
     val hasMedia: Boolean = false,
@@ -36,12 +42,19 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private val _uiState = MutableStateFlow(PlayerUiState())
     val uiState: StateFlow<PlayerUiState> = _uiState.asStateFlow()
 
+    private val listening = ListeningRepository(AppDatabase.get(application).listeningDao())
+
     private val controllerFuture: ListenableFuture<MediaController> = MediaController.Builder(
         application,
         SessionToken(application, ComponentName(application, PlaybackService::class.java)),
     ).buildAsync()
 
     private var controller: MediaController? = null
+
+    /** Completes once the connection to the playback service is ready. */
+    private val controllerReady = CompletableDeferred<MediaController>()
+
+    private var restoreStarted = false
 
     private val playerListener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) {
@@ -57,12 +70,38 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                     controller = connected
                     connected.addListener(playerListener)
                     publish(connected)
+                    controllerReady.complete(connected)
                 } catch (e: Exception) {
                     // Could not connect to the playback service: playback stays unavailable.
                 }
             },
             MoreExecutors.directExecutor(),
         )
+    }
+
+    /**
+     * Puts the queue from the last session back, paused at the saved position.
+     * Runs once. Does nothing if something is already queued (for example the
+     * service kept playing while the screen was closed).
+     */
+    fun restoreSession(songs: List<Song>) {
+        if (restoreStarted) return
+        restoreStarted = true
+        viewModelScope.launch {
+            val saved = listening.loadSession() ?: return@launch
+            val player = controllerReady.await()
+            if (player.mediaItemCount > 0) return@launch
+            val restored = restoreQueue(saved, songs.associateBy { it.id }) ?: return@launch
+
+            player.shuffleModeEnabled = saved.shuffleEnabled
+            player.repeatMode = saved.repeatMode
+            player.setMediaItems(
+                restored.songs.map { it.toMediaItem() },
+                restored.startIndex,
+                restored.positionMs,
+            )
+            player.prepare()
+        }
     }
 
     /** Plays [songs] as the queue, starting at [startIndex]. */
