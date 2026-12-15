@@ -65,7 +65,8 @@ fun CenteredMessage(
 }
 
 /**
- * One song in a list. The three-dot menu shows only the actions that are given:
+ * One song in a list. [detail], if given (for example "3 plays"), is shown first in the
+ * second line. The three-dot menu shows only the actions that are given:
  * [onAddToPlaylist] and/or [onRemoveFromPlaylist].
  */
 @Composable
@@ -75,6 +76,7 @@ fun SongRow(
     isFavorite: Boolean,
     onToggleFavorite: () -> Unit,
     onClick: () -> Unit,
+    detail: String? = null,
     onAddToPlaylist: (() -> Unit)? = null,
     onRemoveFromPlaylist: (() -> Unit)? = null,
 ) {
@@ -87,7 +89,7 @@ fun SongRow(
         },
         supportingContent = {
             Text(
-                text = listOfNotNull(song.artist ?: unknownArtist, song.album)
+                text = listOfNotNull(detail, song.artist ?: unknownArtist, song.album)
                     .joinToString(" · "),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
