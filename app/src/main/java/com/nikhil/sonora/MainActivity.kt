@@ -4,7 +4,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import com.nikhil.sonora.ui.library.LibraryScreen
+import com.nikhil.sonora.ui.SonoraApp
 import com.nikhil.sonora.ui.theme.SonoraTheme
 
 class MainActivity : ComponentActivity() {
@@ -13,7 +13,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             SonoraTheme {
-                LibraryScreen()
+                SonoraApp()
             }
         }
     }
