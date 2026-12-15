@@ -1,0 +1,254 @@
+package com.nikhil.sonora.ui.playlists
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.nikhil.sonora.R
+import com.nikhil.sonora.domain.PlaylistSummary
+import com.nikhil.sonora.domain.Song
+import com.nikhil.sonora.ui.components.CenteredMessage
+import com.nikhil.sonora.ui.components.SongRow
+import com.nikhil.sonora.ui.components.songCountText
+
+/** The Playlists tab: all playlists plus a button to create one. [playlists] is null while loading. */
+@Composable
+fun PlaylistsScreen(
+    playlists: List<PlaylistSummary>?,
+    onOpen: (Long) -> Unit,
+    onCreate: (String) -> Unit,
+) {
+    var showCreate by rememberSaveable { mutableStateOf(false) }
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        Text(
+            text = stringResource(R.string.playlists_title),
+            style = MaterialTheme.typography.headlineMedium,
+            modifier = Modifier.padding(start = 16.dp, top = 16.dp, end = 16.dp),
+        )
+        Button(
+            onClick = { showCreate = true },
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+        ) {
+            Text(stringResource(R.string.new_playlist))
+        }
+
+        when {
+            playlists == null -> Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center,
+            ) {
+                CircularProgressIndicator()
+            }
+
+            playlists.isEmpty() -> CenteredMessage(
+                title = stringResource(R.string.playlists_empty_title),
+                body = stringResource(R.string.playlists_empty_body),
+            )
+
+            else -> LazyColumn(modifier = Modifier.fillMaxSize()) {
+                items(playlists, key = { it.id }) { playlist ->
+                    ListItem(
+                        modifier = Modifier.clickable { onOpen(playlist.id) },
+                        leadingContent = {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_queue_music),
+                                contentDescription = null,
+                            )
+                        },
+                        headlineContent = {
+                            Text(
+                                text = playlist.name,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                        supportingContent = { Text(songCountText(playlist.songCount)) },
+                    )
+                }
+            }
+        }
+    }
+
+    if (showCreate) {
+        NamePlaylistDialog(
+            title = stringResource(R.string.new_playlist),
+            confirmLabel = stringResource(R.string.create),
+            initialName = "",
+            onConfirm = { name ->
+                showCreate = false
+                onCreate(name)
+            },
+            onDismiss = { showCreate = false },
+        )
+    }
+}
+
+/** One playlist: play it, shuffle it, remove songs, rename or delete it. */
+@Composable
+fun PlaylistDetailScreen(
+    name: String,
+    songs: List<Song>,
+    favoriteIds: Set<Long>,
+    onBack: () -> Unit,
+    onPlay: (queue: List<Song>, index: Int) -> Unit,
+    onShuffle: (List<Song>) -> Unit,
+    onToggleFavorite: (Long) -> Unit,
+    onAddToPlaylist: (Song) -> Unit,
+    onRemoveSong: (Long) -> Unit,
+    onRename: (String) -> Unit,
+    onDelete: () -> Unit,
+) {
+    val unknownArtist = stringResource(R.string.unknown_artist)
+    var menuOpen by remember { mutableStateOf(false) }
+    var showRename by rememberSaveable { mutableStateOf(false) }
+    var showDelete by rememberSaveable { mutableStateOf(false) }
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 4.dp, top = 8.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(onClick = onBack) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_arrow_back),
+                    contentDescription = stringResource(R.string.back),
+                )
+            }
+            Text(
+                text = name,
+                style = MaterialTheme.typography.headlineSmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            Box {
+                IconButton(onClick = { menuOpen = true }) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_more_vert),
+                        contentDescription = stringResource(R.string.more_options),
+                    )
+                }
+                DropdownMenu(
+                    expanded = menuOpen,
+                    onDismissRequest = { menuOpen = false },
+                ) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.rename)) },
+                        onClick = {
+                            menuOpen = false
+                            showRename = true
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.delete)) },
+                        onClick = {
+                            menuOpen = false
+                            showDelete = true
+                        },
+                    )
+                }
+            }
+        }
+
+        Text(
+            text = songCountText(songs.size),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+        )
+
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Button(
+                onClick = { onPlay(songs, 0) },
+                enabled = songs.isNotEmpty(),
+            ) {
+                Text(stringResource(R.string.play_all))
+            }
+            OutlinedButton(
+                onClick = { onShuffle(songs) },
+                enabled = songs.isNotEmpty(),
+            ) {
+                Text(stringResource(R.string.shuffle_play))
+            }
+        }
+
+        if (songs.isEmpty()) {
+            CenteredMessage(
+                title = stringResource(R.string.playlist_empty_title),
+                body = stringResource(R.string.playlist_empty_body),
+            )
+        } else {
+            LazyColumn(modifier = Modifier.fillMaxSize()) {
+                itemsIndexed(songs, key = { _, song -> song.id }) { index, song ->
+                    SongRow(
+                        song = song,
+                        unknownArtist = unknownArtist,
+                        isFavorite = song.id in favoriteIds,
+                        onToggleFavorite = { onToggleFavorite(song.id) },
+                        onClick = { onPlay(songs, index) },
+                        onAddToPlaylist = { onAddToPlaylist(song) },
+                        onRemoveFromPlaylist = { onRemoveSong(song.id) },
+                    )
+                }
+            }
+        }
+    }
+
+    if (showRename) {
+        NamePlaylistDialog(
+            title = stringResource(R.string.rename_playlist),
+            confirmLabel = stringResource(R.string.rename),
+            initialName = name,
+            onConfirm = { newName ->
+                showRename = false
+                onRename(newName)
+            },
+            onDismiss = { showRename = false },
+        )
+    }
+    if (showDelete) {
+        DeletePlaylistDialog(
+            name = name,
+            onConfirm = {
+                showDelete = false
+                onDelete()
+            },
+            onDismiss = { showDelete = false },
+        )
+    }
+}
