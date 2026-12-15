@@ -7,9 +7,11 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.nikhil.sonora.data.FavoritesRepository
+import com.nikhil.sonora.data.ListeningRepository
 import com.nikhil.sonora.data.MusicRepository
 import com.nikhil.sonora.data.PlaylistRepository
 import com.nikhil.sonora.data.db.AppDatabase
+import com.nikhil.sonora.domain.PlayStat
 import com.nikhil.sonora.domain.PlaylistEntry
 import com.nikhil.sonora.domain.PlaylistSummary
 import com.nikhil.sonora.domain.Song
@@ -44,6 +46,7 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
     private val database = AppDatabase.get(application)
     private val favorites = FavoritesRepository(database.favoriteDao())
     private val playlistRepository = PlaylistRepository(database)
+    private val listening = ListeningRepository(database.listeningDao())
 
     private val _uiState = MutableStateFlow<LibraryUiState>(LibraryUiState.Loading)
     val uiState: StateFlow<LibraryUiState> = _uiState.asStateFlow()
@@ -55,6 +58,10 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
 
     val playlistEntries: StateFlow<List<PlaylistEntry>> = playlistRepository.entries
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    /** Play counts and last played times, for Recently played and Most played. */
+    val playStats: StateFlow<List<PlayStat>> = listening.stats
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     /** Playlist rows with song counts. Null until the database has answered. */
