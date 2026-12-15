@@ -1,7 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Sonora</string>
+
+    <string name="tab_songs">Songs</string>
+    <string name="tab_playlists">Playlists</string>
+    <string name="tab_favorites">Favorites</string>
     <string name="library_title">Songs</string>
+    <string name="favorites_title">Favorites</string>
+    <string name="playlists_title">Playlists</string>
+
     <plurals name="song_count">
         <item quantity="one">%d song</item>
         <item quantity="other">%d songs</item>
@@ -11,12 +18,12 @@
     <string name="clear_search">Clear search</string>
     <string name="no_matches_title">No matches</string>
     <string name="no_matches_body">Try a different search.</string>
-    <string name="filter_all">All</string>
-    <string name="filter_favorites">Favorites</string>
+
     <string name="favorite_add">Add to favorites</string>
     <string name="favorite_remove">Remove from favorites</string>
     <string name="favorites_empty_title">No favorites yet</string>
     <string name="favorites_empty_body">Tap the heart on a song to add it here.</string>
+
     <string name="sort_by">Sort by: %1$s</string>
     <string name="sort_title">Title</string>
     <string name="sort_artist">Artist</string>
@@ -24,6 +31,7 @@
     <string name="sort_recent">Recently added</string>
     <string name="sort_duration">Longest first</string>
     <string name="unknown_artist">Unknown artist</string>
+
     <string name="permission_title">Allow access to your music</string>
     <string name="permission_body">Sonora plays the music stored on this phone. It needs permission to read your audio files. Nothing ever leaves your device.</string>
     <string name="permission_denied_body">Without permission, Sonora cannot find your songs. You can try again, or turn it on in the app settings.</string>
@@ -34,6 +42,7 @@
     <string name="error_title">Something went wrong</string>
     <string name="error_body">Sonora could not read your music library.</string>
     <string name="retry">Try again</string>
+
     <string name="play">Play</string>
     <string name="pause">Pause</string>
     <string name="previous">Previous song</string>
@@ -41,4 +50,27 @@
     <string name="shuffle">Shuffle</string>
     <string name="repeat">Repeat</string>
     <string name="close">Close</string>
+    <string name="back">Back</string>
+    <string name="more_options">More options</string>
+
+    <string name="new_playlist">New playlist</string>
+    <string name="create">Create</string>
+    <string name="rename">Rename</string>
+    <string name="rename_playlist">Rename playlist</string>
+    <string name="delete">Delete</string>
+    <string name="cancel">Cancel</string>
+    <string name="playlist_name_label">Playlist name</string>
+    <string name="playlists_empty_title">No playlists yet</string>
+    <string name="playlists_empty_body">Create a playlist, then add songs with the three-dot menu on any song.</string>
+    <string name="playlist_empty_title">This playlist is empty</string>
+    <string name="playlist_empty_body">Use the three-dot menu on any song and choose Add to playlist.</string>
+    <string name="add_to_playlist">Add to playlist</string>
+    <string name="remove_from_playlist">Remove from playlist</string>
+    <string name="no_playlists_yet">You have no playlists yet. Create one below.</string>
+    <string name="added_to_playlist">Added to %1$s</string>
+    <string name="already_in_playlist">Already in %1$s</string>
+    <string name="play_all">Play</string>
+    <string name="shuffle_play">Shuffle</string>
+    <string name="delete_playlist_title">Delete playlist?</string>
+    <string name="delete_playlist_body">%1$s will be deleted. The songs themselves stay on your phone.</string>
 </resources>
