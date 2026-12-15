@@ -1,0 +1,14 @@
+# Gradle / build output
+.gradle/
+build/
+local.properties
+.idea/
+*.iml
+.DS_Store
+.cxx/
+.externalNativeBuild/
+captures/
+
+# Secrets: the decoded keystore is created by CI and must never be committed
+app/debug.keystore
+*.jks
