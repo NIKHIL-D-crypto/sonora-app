@@ -1,0 +1,64 @@
+name: Apply patch
+
+# How to use: upload a file named patch-<something>.zip to the ROOT of the repo,
+# choosing "Create a new branch for this commit" (never main). This workflow then
+# unpacks the zip into the project, deletes the zip, commits the result to the same
+# branch and starts the Android CI build for that branch.
+
+on:
+  push:
+    branches-ignore:
+      - main
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Unpack patch zip and commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          zips=(patch-*.zip)
+          if [ ${#zips[@]} -eq 0 ]; then
+            echo "No patch zip on this branch, nothing to do."
+            exit 0
+          fi
+
+          for z in "${zips[@]}"; do
+            echo "Unpacking $z"
+            unzip -o -q "$z" -x '.github/*' '__MACOSX/*' -d .
+            rm -f "$z"
+          done
+
+          # Optional: a DELETE.txt inside the zip lists files to remove, one path per line.
+          if [ -f DELETE.txt ]; then
+            while IFS= read -r line; do
+              line="${line%$'\r'}"
+              case "$line" in
+                ''|/*|*..*|.github/*|.git/*) continue ;;
+              esac
+              git rm -q -f --ignore-unmatch -- "$line"
+            done < DELETE.txt
+            rm -f DELETE.txt
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Apply ${zips[*]}"
+          git push
+
+          # Pushes made by this workflow do not start other workflows by themselves,
+          # so start the build for this branch explicitly.
+          gh workflow run android.yml --ref "$GITHUB_REF_NAME"
+          echo "Patch applied. Android CI was started for $GITHUB_REF_NAME." >> "$GITHUB_STEP_SUMMARY"
