@@ -290,6 +290,9 @@ fun SonoraApp(
                             val mostPlayedSongs = remember(playStats, songsById) {
                                 mostPlayed(playStats, songsById)
                             }
+                            val playCounts = remember(playStats) {
+                                playStats.associate { it.songId to it.playCount }
+                            }
                             val smart = SmartList.entries.getOrNull(openSmartIndex)
                             val open = openPlaylist
 
@@ -304,6 +307,15 @@ fun SonoraApp(
                                     onToggleFavorite = libraryViewModel::toggleFavorite,
                                     onAddToPlaylist = { songToAdd = it },
                                     editable = false,
+                                    songDetail = { song ->
+                                        playCounts[song.id]?.let { count ->
+                                            context.resources.getQuantityString(
+                                                R.plurals.play_count,
+                                                count,
+                                                count,
+                                            )
+                                        }
+                                    },
                                 )
 
                                 open != null -> {

@@ -1,7 +1,7 @@
 package com.nikhil.sonora.domain
 
 /** A song counts as played after this much listening (or half the song, if that is shorter). */
-const val PLAY_COUNT_THRESHOLD_MS = 30_000L
+const val PLAY_COUNT_THRESHOLD_MS = 15_000L
 
 /** A saved position this close to the end of a song restarts the song instead. */
 const val RESTART_IF_WITHIN_END_MS = 1_000L

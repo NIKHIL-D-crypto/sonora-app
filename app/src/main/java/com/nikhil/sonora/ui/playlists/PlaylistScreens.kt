@@ -154,6 +154,7 @@ private fun SmartListRow(
 /**
  * One list of songs: play it, shuffle it and, when [editable], also remove songs,
  * rename or delete it. The built-in lists use editable = false.
+ * [songDetail] can add a short text (for example "3 plays") to each row.
  */
 @Composable
 fun PlaylistDetailScreen(
@@ -166,6 +167,7 @@ fun PlaylistDetailScreen(
     onToggleFavorite: (Long) -> Unit,
     onAddToPlaylist: (Song) -> Unit,
     editable: Boolean = true,
+    songDetail: (Song) -> String? = { null },
     onRemoveSong: (Long) -> Unit = {},
     onRename: (String) -> Unit = {},
     onDelete: () -> Unit = {},
@@ -274,6 +276,7 @@ fun PlaylistDetailScreen(
                         isFavorite = song.id in favoriteIds,
                         onToggleFavorite = { onToggleFavorite(song.id) },
                         onClick = { onPlay(songs, index) },
+                        detail = songDetail(song),
                         onAddToPlaylist = { onAddToPlaylist(song) },
                         onRemoveFromPlaylist = removeAction,
                     )

@@ -80,29 +80,29 @@ class ListeningTest {
     // ---- counting plays ----
 
     @Test
-    fun threshold_isThirtySecondsOrHalfOfAShortSong() {
-        assertEquals(30_000L, playThresholdMs(200_000L))
-        assertEquals(20_000L, playThresholdMs(40_000L))
-        assertEquals(30_000L, playThresholdMs(0L))
+    fun threshold_isFifteenSecondsOrHalfOfAShortSong() {
+        assertEquals(15_000L, playThresholdMs(200_000L))
+        assertEquals(10_000L, playThresholdMs(20_000L))
+        assertEquals(15_000L, playThresholdMs(0L))
     }
 
     @Test
     fun tracker_countsOnceAfterThreshold() {
         val tracker = PlayTracker()
         tracker.startSong(7L)
-        assertNull(tracker.addListening(10_000L, 200_000L))
-        assertNull(tracker.addListening(10_000L, 200_000L))
-        assertEquals(7L, tracker.addListening(10_000L, 200_000L))
-        assertNull(tracker.addListening(10_000L, 200_000L))
+        assertNull(tracker.addListening(5_000L, 200_000L))
+        assertNull(tracker.addListening(5_000L, 200_000L))
+        assertEquals(7L, tracker.addListening(5_000L, 200_000L))
+        assertNull(tracker.addListening(5_000L, 200_000L))
     }
 
     @Test
     fun tracker_startingTheSongAgainCountsAgain() {
         val tracker = PlayTracker()
         tracker.startSong(7L)
-        assertEquals(7L, tracker.addListening(30_000L, 200_000L))
+        assertEquals(7L, tracker.addListening(15_000L, 200_000L))
         tracker.startSong(7L)
-        assertNull(tracker.addListening(29_000L, 200_000L))
+        assertNull(tracker.addListening(14_000L, 200_000L))
         assertEquals(7L, tracker.addListening(1_000L, 200_000L))
     }
 
@@ -119,8 +119,8 @@ class ListeningTest {
     fun tracker_shortSongCountsAtHalf() {
         val tracker = PlayTracker()
         tracker.startSong(3L)
-        assertNull(tracker.addListening(10_000L, 40_000L))
-        assertEquals(3L, tracker.addListening(10_000L, 40_000L))
+        assertNull(tracker.addListening(5_000L, 20_000L))
+        assertEquals(3L, tracker.addListening(5_000L, 20_000L))
     }
 
     @Test
