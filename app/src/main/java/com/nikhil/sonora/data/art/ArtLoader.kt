@@ -18,12 +18,12 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 
 /**
- * Which cover picture to find. [albumId] is the MediaStore album (0 if unknown) and
- * [songId] is any song of it, used when the album has no picture of its own.
+ * Which cover picture to find. The picture belongs to the song itself ([songId]), because
+ * songs of one "album" can have different covers: MediaStore also puts all untagged files of
+ * a folder into one album. [albumId] is only used when no song is known.
  */
 data class ArtKey(val albumId: Long, val songId: Long) {
-    /** Same for all songs of one album, so they share one cached picture. */
-    val id: String get() = if (albumId > 0L) "a$albumId" else "s$songId"
+    val id: String get() = if (songId > 0L) "s$songId" else "a$albumId"
 }
 
 /** Loads cover pictures from the phone and keeps recent ones in memory. */
@@ -70,39 +70,23 @@ object ArtLoader {
         val resolver = context.contentResolver
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            // Android 10+: the system makes thumbnails of embedded and folder pictures.
-            val sources = buildList<Uri> {
-                if (key.albumId > 0L) {
-                    add(ContentUris.withAppendedId(MediaStore.Audio.Albums.EXTERNAL_CONTENT_URI, key.albumId))
-                }
-                if (key.songId > 0L) {
-                    add(ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, key.songId))
-                }
+            // Android 10+: the system makes a thumbnail from the picture embedded in the
+            // song's own file (or a cover image in its folder).
+            val source = when {
+                key.songId > 0L ->
+                    ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, key.songId)
+                key.albumId > 0L ->
+                    ContentUris.withAppendedId(MediaStore.Audio.Albums.EXTERNAL_CONTENT_URI, key.albumId)
+                else -> return null
             }
-            for (uri in sources) {
-                try {
-                    return resolver.loadThumbnail(uri, Size(px, px), null)
-                } catch (e: Exception) {
-                    // No picture here: try the next source.
-                }
+            return try {
+                resolver.loadThumbnail(source, Size(px, px), null)
+            } catch (e: Exception) {
+                null
             }
-            return null
         }
 
-        // Android 8 and 9: the old album art table, then the picture embedded in the file.
-        if (key.albumId > 0L) {
-            try {
-                val albumArt = ContentUris.withAppendedId(
-                    Uri.parse("content://media/external/audio/albumart"),
-                    key.albumId,
-                )
-                resolver.openInputStream(albumArt)?.use { stream ->
-                    decodeSampled(stream.readBytes(), px)?.let { return it }
-                }
-            } catch (e: Exception) {
-                // Fall through to the embedded picture.
-            }
-        }
+        // Android 8 and 9: the picture embedded in the song's file first ...
         if (key.songId > 0L) {
             val retriever = MediaMetadataRetriever()
             try {
@@ -113,9 +97,23 @@ object ArtLoader {
                 val bytes = retriever.embeddedPicture
                 if (bytes != null) return decodeSampled(bytes, px)
             } catch (e: Exception) {
-                // Unreadable file: no picture.
+                // Unreadable file: try the album picture below.
             } finally {
                 retriever.release()
+            }
+        }
+        // ... then the old album art table.
+        if (key.albumId > 0L) {
+            try {
+                val albumArt = ContentUris.withAppendedId(
+                    Uri.parse("content://media/external/audio/albumart"),
+                    key.albumId,
+                )
+                resolver.openInputStream(albumArt)?.use { stream ->
+                    return decodeSampled(stream.readBytes(), px)
+                }
+            } catch (e: Exception) {
+                // No picture.
             }
         }
         return null
