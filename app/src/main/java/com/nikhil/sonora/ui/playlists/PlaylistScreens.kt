@@ -153,8 +153,13 @@ private fun SmartListRow(
 
 /**
  * One list of songs: play it, shuffle it and, when [editable], also remove songs,
- * rename or delete it. The built-in lists use editable = false.
- * [songDetail] can add a short text (for example "3 plays") to each row.
+ * rename or delete it. Playlists use editable = true. The built-in lists, albums,
+ * artists and folders use editable = false.
+ *
+ * Optional extras: [subtitle] (shown before the song count), [header] (for example a big
+ * cover picture), [songDetail] (a short text such as "3 plays" in each row),
+ * [sectionTitle] (a heading is shown whenever it changes, for example the album name)
+ * and [showSongArt] (turn the small cover in each row off).
  */
 @Composable
 fun PlaylistDetailScreen(
@@ -167,15 +172,50 @@ fun PlaylistDetailScreen(
     onToggleFavorite: (Long) -> Unit,
     onAddToPlaylist: (Song) -> Unit,
     editable: Boolean = true,
+    subtitle: String? = null,
+    header: (@Composable () -> Unit)? = null,
+    showSongArt: Boolean = true,
     songDetail: (Song) -> String? = { null },
+    sectionTitle: ((Song) -> String?)? = null,
     onRemoveSong: (Long) -> Unit = {},
     onRename: (String) -> Unit = {},
     onDelete: () -> Unit = {},
 ) {
     val unknownArtist = stringResource(R.string.unknown_artist)
+    val countText = songCountText(songs.size)
     var menuOpen by remember { mutableStateOf(false) }
     var showRename by rememberSaveable { mutableStateOf(false) }
     var showDelete by rememberSaveable { mutableStateOf(false) }
+
+    // Count line, optional header and the Play / Shuffle buttons.
+    val controls: @Composable () -> Unit = {
+        Text(
+            text = listOfNotNull(subtitle, countText).joinToString(" · "),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+        )
+        header?.invoke()
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Button(
+                onClick = { onPlay(songs, 0) },
+                enabled = songs.isNotEmpty(),
+            ) {
+                Text(stringResource(R.string.play_all))
+            }
+            OutlinedButton(
+                onClick = { onShuffle(songs) },
+                enabled = songs.isNotEmpty(),
+            ) {
+                Text(stringResource(R.string.shuffle_play))
+            }
+        }
+    }
 
     Column(modifier = Modifier.fillMaxSize()) {
         Row(
@@ -228,32 +268,8 @@ fun PlaylistDetailScreen(
             }
         }
 
-        Text(
-            text = songCountText(songs.size),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-        )
-
-        Row(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Button(
-                onClick = { onPlay(songs, 0) },
-                enabled = songs.isNotEmpty(),
-            ) {
-                Text(stringResource(R.string.play_all))
-            }
-            OutlinedButton(
-                onClick = { onShuffle(songs) },
-                enabled = songs.isNotEmpty(),
-            ) {
-                Text(stringResource(R.string.shuffle_play))
-            }
-        }
-
         if (songs.isEmpty()) {
+            controls()
             CenteredMessage(
                 title = stringResource(
                     if (editable) R.string.playlist_empty_title else R.string.smart_empty_title,
@@ -264,22 +280,41 @@ fun PlaylistDetailScreen(
             )
         } else {
             LazyColumn(modifier = Modifier.fillMaxSize()) {
+                item(key = "controls") {
+                    Column { controls() }
+                }
                 itemsIndexed(songs, key = { _, song -> song.id }) { index, song ->
+                    val section = sectionTitle?.invoke(song)
                     val removeAction: (() -> Unit)? = if (editable) {
                         { onRemoveSong(song.id) }
                     } else {
                         null
                     }
-                    SongRow(
-                        song = song,
-                        unknownArtist = unknownArtist,
-                        isFavorite = song.id in favoriteIds,
-                        onToggleFavorite = { onToggleFavorite(song.id) },
-                        onClick = { onPlay(songs, index) },
-                        detail = songDetail(song),
-                        onAddToPlaylist = { onAddToPlaylist(song) },
-                        onRemoveFromPlaylist = removeAction,
-                    )
+                    Column {
+                        if (section != null &&
+                            (index == 0 || sectionTitle?.invoke(songs[index - 1]) != section)
+                        ) {
+                            Text(
+                                text = section,
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 4.dp),
+                            )
+                        }
+                        SongRow(
+                            song = song,
+                            unknownArtist = unknownArtist,
+                            isFavorite = song.id in favoriteIds,
+                            onToggleFavorite = { onToggleFavorite(song.id) },
+                            onClick = { onPlay(songs, index) },
+                            detail = songDetail(song),
+                            showArt = showSongArt,
+                            onAddToPlaylist = { onAddToPlaylist(song) },
+                            onRemoveFromPlaylist = removeAction,
+                        )
+                    }
                 }
             }
         }

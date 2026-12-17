@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -37,6 +38,11 @@ import com.nikhil.sonora.domain.formatDuration
 fun songCountText(count: Int): String =
     LocalContext.current.resources.getQuantityString(R.plurals.song_count, count, count)
 
+/** "1 album" or "3 albums". */
+@Composable
+fun albumCountText(count: Int): String =
+    LocalContext.current.resources.getQuantityString(R.plurals.album_count, count, count)
+
 @Composable
 fun CenteredMessage(
     title: String,
@@ -65,9 +71,9 @@ fun CenteredMessage(
 }
 
 /**
- * One song in a list. [detail], if given (for example "3 plays"), is shown first in the
- * second line. The three-dot menu shows only the actions that are given:
- * [onAddToPlaylist] and/or [onRemoveFromPlaylist].
+ * One song in a list, with its cover picture unless [showArt] is false. [detail], if given
+ * (for example "3 plays"), is shown first in the second line. The three-dot menu shows only
+ * the actions that are given: [onAddToPlaylist] and/or [onRemoveFromPlaylist].
  */
 @Composable
 fun SongRow(
@@ -77,6 +83,7 @@ fun SongRow(
     onToggleFavorite: () -> Unit,
     onClick: () -> Unit,
     detail: String? = null,
+    showArt: Boolean = true,
     onAddToPlaylist: (() -> Unit)? = null,
     onRemoveFromPlaylist: (() -> Unit)? = null,
 ) {
@@ -84,6 +91,11 @@ fun SongRow(
 
     ListItem(
         modifier = Modifier.clickable(onClick = onClick),
+        leadingContent = if (showArt) {
+            { AlbumArt(albumId = song.albumId, songId = song.id, modifier = Modifier.size(48.dp)) }
+        } else {
+            null
+        },
         headlineContent = {
             Text(text = song.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
         },

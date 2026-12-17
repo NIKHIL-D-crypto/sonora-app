@@ -3,6 +3,7 @@ package com.nikhil.sonora.playback
 import android.app.Application
 import android.content.ComponentName
 import android.content.ContentUris
+import android.os.Bundle
 import android.provider.MediaStore
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -15,6 +16,7 @@ import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.MoreExecutors
 import com.nikhil.sonora.data.ListeningRepository
+import com.nikhil.sonora.data.art.ArtProvider
 import com.nikhil.sonora.data.db.AppDatabase
 import com.nikhil.sonora.domain.Song
 import com.nikhil.sonora.domain.restoreQueue
@@ -24,9 +26,13 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
+/** Key of the album id stored inside each queue item's metadata. */
+private const val EXTRA_ALBUM_ID = "sonora.albumId"
+
 data class PlayerUiState(
     val hasMedia: Boolean = false,
     val mediaId: String = "",
+    val albumId: Long = 0L,
     val title: String = "",
     val artist: String? = null,
     val album: String? = null,
@@ -156,6 +162,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         _uiState.value = PlayerUiState(
             hasMedia = item != null,
             mediaId = item?.mediaId.orEmpty(),
+            albumId = item?.mediaMetadata?.extras?.getLong(EXTRA_ALBUM_ID) ?: 0L,
             title = item?.mediaMetadata?.title?.toString().orEmpty(),
             artist = item?.mediaMetadata?.artist?.toString(),
             album = item?.mediaMetadata?.albumTitle?.toString(),
@@ -184,6 +191,9 @@ private fun Song.toMediaItem(): MediaItem {
                 .setTitle(title)
                 .setArtist(artist)
                 .setAlbumTitle(album)
+                // The notification and lock screen load the cover from our ArtProvider.
+                .setArtworkUri(ArtProvider.uriFor(albumId, id))
+                .setExtras(Bundle().apply { putLong(EXTRA_ALBUM_ID, albumId) })
                 .build(),
         )
         .build()

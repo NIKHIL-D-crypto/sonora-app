@@ -37,6 +37,12 @@
             </intent-filter>
         </service>
 
+        <!-- Gives cover pictures to the notification and lock screen. Not shared with other apps. -->
+        <provider
+            android:name=".data.art.ArtProvider"
+            android:authorities="com.nikhil.sonora.art"
+            android:exported="false" />
+
     </application>
 
 </manifest>
