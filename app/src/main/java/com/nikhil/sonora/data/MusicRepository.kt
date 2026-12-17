@@ -5,6 +5,8 @@ import android.provider.MediaStore
 import com.nikhil.sonora.domain.MusicFilter
 import com.nikhil.sonora.domain.Song
 import com.nikhil.sonora.domain.cleanMetadata
+import com.nikhil.sonora.domain.folderOf
+import com.nikhil.sonora.domain.trackNumber
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -13,8 +15,8 @@ class MusicRepository(context: Context) {
 
     private val contentResolver = context.applicationContext.contentResolver
 
-    // DATA (the file path) is deprecated on newer Android but still readable,
-    // and we only use it to recognise non-music folders.
+    // DATA (the file path) is deprecated on newer Android but still readable.
+    // We use it to recognise non-music folders and to group songs by folder.
     @Suppress("DEPRECATION")
     suspend fun loadSongs(): List<Song> = withContext(Dispatchers.IO) {
         val projection = arrayOf(
@@ -22,6 +24,8 @@ class MusicRepository(context: Context) {
             MediaStore.Audio.Media.TITLE,
             MediaStore.Audio.Media.ARTIST,
             MediaStore.Audio.Media.ALBUM,
+            MediaStore.Audio.Media.ALBUM_ID,
+            MediaStore.Audio.Media.TRACK,
             MediaStore.Audio.Media.DURATION,
             MediaStore.Audio.Media.DISPLAY_NAME,
             MediaStore.Audio.Media.DATE_ADDED,
@@ -42,6 +46,8 @@ class MusicRepository(context: Context) {
             val titleColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE)
             val artistColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST)
             val albumColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM)
+            val albumIdColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM_ID)
+            val trackColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.TRACK)
             val durationColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
             val nameColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DISPLAY_NAME)
             val addedColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_ADDED)
@@ -61,6 +67,9 @@ class MusicRepository(context: Context) {
                     album = cursor.getString(albumColumn).cleanMetadata(),
                     durationMs = durationMs,
                     dateAddedSec = cursor.getLong(addedColumn),
+                    albumId = cursor.getLong(albumIdColumn),
+                    track = trackNumber(cursor.getInt(trackColumn)),
+                    folder = folderOf(path),
                 )
             }
         }

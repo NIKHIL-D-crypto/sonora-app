@@ -16,9 +16,13 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -54,13 +58,26 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.nikhil.sonora.R
 import com.nikhil.sonora.domain.Song
+import com.nikhil.sonora.domain.albumSongs
+import com.nikhil.sonora.domain.artistSongs
+import com.nikhil.sonora.domain.buildAlbums
+import com.nikhil.sonora.domain.buildArtists
+import com.nikhil.sonora.domain.buildFolders
 import com.nikhil.sonora.domain.cleanPlaylistName
+import com.nikhil.sonora.domain.folderSongs
 import com.nikhil.sonora.domain.mostPlayed
 import com.nikhil.sonora.domain.recentlyPlayed
 import com.nikhil.sonora.domain.songsInPlaylist
 import com.nikhil.sonora.playback.PlayerUiState
 import com.nikhil.sonora.playback.PlayerViewModel
+import com.nikhil.sonora.ui.browse.AlbumsScreen
+import com.nikhil.sonora.ui.browse.ArtistsScreen
+import com.nikhil.sonora.ui.browse.FoldersScreen
+import com.nikhil.sonora.ui.browse.LibraryMode
+import com.nikhil.sonora.ui.browse.LibraryModeChips
+import com.nikhil.sonora.ui.components.AlbumArt
 import com.nikhil.sonora.ui.components.CenteredMessage
+import com.nikhil.sonora.ui.components.albumCountText
 import com.nikhil.sonora.ui.library.LibraryScreen
 import com.nikhil.sonora.ui.library.LibraryUiState
 import com.nikhil.sonora.ui.library.LibraryViewModel
@@ -73,7 +90,7 @@ import com.nikhil.sonora.ui.playlists.SmartList
 import kotlinx.coroutines.launch
 
 private enum class Tab(@StringRes val label: Int, @DrawableRes val icon: Int) {
-    SONGS(R.string.tab_songs, R.drawable.ic_music_note),
+    LIBRARY(R.string.tab_library, R.drawable.ic_music_note),
     PLAYLISTS(R.string.tab_playlists, R.drawable.ic_queue_music),
     FAVORITES(R.string.tab_favorites, R.drawable.ic_favorite),
 }
@@ -110,6 +127,10 @@ fun SonoraApp(
     var askedForNotifications by rememberSaveable { mutableStateOf(false) }
     var showNowPlaying by rememberSaveable { mutableStateOf(false) }
     var tabIndex by rememberSaveable { mutableIntStateOf(0) }
+    var libraryModeIndex by rememberSaveable { mutableIntStateOf(0) }
+
+    // Key of the album, artist or folder that is open in the Library tab (null = none).
+    var openBrowseKey by rememberSaveable { mutableStateOf<String?>(null) }
     var openPlaylistId by rememberSaveable { mutableStateOf<Long?>(null) }
     var openSmartIndex by rememberSaveable { mutableIntStateOf(-1) }
     var songToAdd by remember { mutableStateOf<Song?>(null) }
@@ -134,9 +155,12 @@ fun SonoraApp(
         ActivityResultContracts.RequestPermission(),
     ) { }
 
-    // The system Back button closes Now Playing first, then an open playlist or built-in list.
+    // The system Back button closes Now Playing first, then whatever list is open.
     BackHandler(enabled = showNowPlaying) {
         showNowPlaying = false
+    }
+    BackHandler(enabled = !showNowPlaying && tab == Tab.LIBRARY && openBrowseKey != null) {
+        openBrowseKey = null
     }
     BackHandler(
         enabled = !showNowPlaying && tab == Tab.PLAYLISTS &&
@@ -173,6 +197,8 @@ fun SonoraApp(
     }
 
     val unknownArtist = stringResource(R.string.unknown_artist)
+    val unknownAlbum = stringResource(R.string.unknown_album)
+    val variousArtists = stringResource(R.string.various_artists)
 
     if (showNowPlaying && playerState.hasMedia) {
         val playingSongId = playerState.mediaId.toLongOrNull()
@@ -206,6 +232,7 @@ fun SonoraApp(
                                     onClick = {
                                         // Tapping the current tab again leaves an open list.
                                         if (entry == tab) {
+                                            openBrowseKey = null
                                             openPlaylistId = null
                                             openSmartIndex = -1
                                         }
@@ -244,21 +271,162 @@ fun SonoraApp(
                     )
                 } else {
                     when (tab) {
-                        Tab.SONGS -> LibraryStateContent(
+                        Tab.LIBRARY -> LibraryStateContent(
                             state = libraryState,
                             onRetry = libraryViewModel::refresh,
                         ) { songs ->
-                            LibraryScreen(
-                                title = stringResource(R.string.library_title),
-                                songs = songs,
-                                controls = libraryViewModel.songControls,
-                                favoriteIds = favoriteIds,
-                                emptyTitle = stringResource(R.string.empty_title),
-                                emptyBody = stringResource(R.string.empty_body),
-                                onSongClick = playerViewModel::playSongs,
-                                onToggleFavorite = libraryViewModel::toggleFavorite,
-                                onAddToPlaylist = { songToAdd = it },
-                            )
+                            val mode = LibraryMode.entries[
+                                libraryModeIndex.coerceIn(0, LibraryMode.entries.size - 1),
+                            ]
+                            val albums = remember(songs) { buildAlbums(songs) }
+                            val artists = remember(songs) { buildArtists(songs) }
+                            val folders = remember(songs) { buildFolders(songs) }
+
+                            val key = openBrowseKey
+                            val openAlbum = if (mode == LibraryMode.ALBUMS && key != null) {
+                                albums.firstOrNull { it.key == key }
+                            } else {
+                                null
+                            }
+                            val openArtist = if (mode == LibraryMode.ARTISTS && key != null) {
+                                artists.firstOrNull { it.key == key }
+                            } else {
+                                null
+                            }
+                            val openFolder = if (mode == LibraryMode.FOLDERS && key != null) {
+                                folders.firstOrNull { it.path == key }
+                            } else {
+                                null
+                            }
+                            val inDetail = openAlbum != null || openArtist != null || openFolder != null
+
+                            // If the open album, artist or folder disappears (songs deleted), go back to the list.
+                            LaunchedEffect(key, inDetail) {
+                                if (key != null && !inDetail) openBrowseKey = null
+                            }
+
+                            Column(modifier = Modifier.fillMaxSize()) {
+                                if (!inDetail) {
+                                    LibraryModeChips(
+                                        selected = mode,
+                                        onSelect = {
+                                            libraryModeIndex = it.ordinal
+                                            openBrowseKey = null
+                                        },
+                                    )
+                                }
+                                Box(modifier = Modifier.weight(1f)) {
+                                    when {
+                                        openAlbum != null -> {
+                                            val albumSongList = remember(songs, openAlbum.key) {
+                                                albumSongs(songs, openAlbum.key)
+                                            }
+                                            PlaylistDetailScreen(
+                                                name = openAlbum.title ?: unknownAlbum,
+                                                subtitle = openAlbum.artist
+                                                    ?: if (openAlbum.variousArtists) variousArtists else null,
+                                                songs = albumSongList,
+                                                favoriteIds = favoriteIds,
+                                                onBack = { openBrowseKey = null },
+                                                onPlay = playerViewModel::playSongs,
+                                                onShuffle = { queue ->
+                                                    playerViewModel.playSongs(queue.shuffled(), 0)
+                                                },
+                                                onToggleFavorite = libraryViewModel::toggleFavorite,
+                                                onAddToPlaylist = { songToAdd = it },
+                                                editable = false,
+                                                showSongArt = false,
+                                                header = {
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .padding(vertical = 8.dp),
+                                                        contentAlignment = Alignment.Center,
+                                                    ) {
+                                                        AlbumArt(
+                                                            albumId = openAlbum.albumId,
+                                                            songId = openAlbum.artSongId,
+                                                            modifier = Modifier.size(180.dp),
+                                                            requestPx = 640,
+                                                            shape = RoundedCornerShape(12.dp),
+                                                        )
+                                                    }
+                                                },
+                                            )
+                                        }
+
+                                        openArtist != null -> {
+                                            val artistSongList = remember(songs, openArtist.key) {
+                                                artistSongs(songs, openArtist.key)
+                                            }
+                                            PlaylistDetailScreen(
+                                                name = openArtist.name ?: unknownArtist,
+                                                subtitle = albumCountText(openArtist.albumCount),
+                                                songs = artistSongList,
+                                                favoriteIds = favoriteIds,
+                                                onBack = { openBrowseKey = null },
+                                                onPlay = playerViewModel::playSongs,
+                                                onShuffle = { queue ->
+                                                    playerViewModel.playSongs(queue.shuffled(), 0)
+                                                },
+                                                onToggleFavorite = libraryViewModel::toggleFavorite,
+                                                onAddToPlaylist = { songToAdd = it },
+                                                editable = false,
+                                                sectionTitle = { song -> song.album ?: unknownAlbum },
+                                            )
+                                        }
+
+                                        openFolder != null -> {
+                                            val folderSongList = remember(songs, openFolder.path) {
+                                                folderSongs(songs, openFolder.path)
+                                            }
+                                            PlaylistDetailScreen(
+                                                name = openFolder.name,
+                                                subtitle = openFolder.path,
+                                                songs = folderSongList,
+                                                favoriteIds = favoriteIds,
+                                                onBack = { openBrowseKey = null },
+                                                onPlay = playerViewModel::playSongs,
+                                                onShuffle = { queue ->
+                                                    playerViewModel.playSongs(queue.shuffled(), 0)
+                                                },
+                                                onToggleFavorite = libraryViewModel::toggleFavorite,
+                                                onAddToPlaylist = { songToAdd = it },
+                                                editable = false,
+                                            )
+                                        }
+
+                                        else -> when (mode) {
+                                            LibraryMode.SONGS -> LibraryScreen(
+                                                title = stringResource(R.string.library_title),
+                                                songs = songs,
+                                                controls = libraryViewModel.songControls,
+                                                favoriteIds = favoriteIds,
+                                                emptyTitle = stringResource(R.string.empty_title),
+                                                emptyBody = stringResource(R.string.empty_body),
+                                                onSongClick = playerViewModel::playSongs,
+                                                onToggleFavorite = libraryViewModel::toggleFavorite,
+                                                onAddToPlaylist = { songToAdd = it },
+                                            )
+
+                                            LibraryMode.ALBUMS -> AlbumsScreen(
+                                                albums = albums,
+                                                onOpen = { openBrowseKey = it.key },
+                                            )
+
+                                            LibraryMode.ARTISTS -> ArtistsScreen(
+                                                artists = artists,
+                                                onOpen = { openBrowseKey = it.key },
+                                            )
+
+                                            LibraryMode.FOLDERS -> FoldersScreen(
+                                                folders = folders,
+                                                onOpen = { openBrowseKey = it.path },
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                         }
 
                         Tab.FAVORITES -> LibraryStateContent(
@@ -450,6 +618,13 @@ private fun MiniPlayer(
                 .padding(start = 16.dp, top = 8.dp, end = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            AlbumArt(
+                albumId = state.albumId,
+                songId = state.mediaId.toLongOrNull() ?: 0L,
+                modifier = Modifier.size(44.dp),
+                requestPx = 160,
+            )
+            Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = state.title,

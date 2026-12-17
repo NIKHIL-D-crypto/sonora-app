@@ -10,6 +10,12 @@ data class Song(
     val album: String?,
     val durationMs: Long,
     val dateAddedSec: Long = 0L,
+    /** MediaStore album id. 0 when unknown. Used for album art and for grouping albums. */
+    val albumId: Long = 0L,
+    /** Track number inside the album. 0 when unknown. */
+    val track: Int = 0,
+    /** Folder that contains the file. Null when MediaStore does not tell us. */
+    val folder: String? = null,
 )
 
 /** Formats a duration as m:ss, or h:mm:ss for an hour or longer. */

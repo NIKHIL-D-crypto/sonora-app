@@ -1,7 +1,6 @@
 package com.nikhil.sonora.ui.player
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -42,6 +41,7 @@ import com.nikhil.sonora.R
 import com.nikhil.sonora.domain.formatDuration
 import com.nikhil.sonora.playback.PlayerUiState
 import com.nikhil.sonora.playback.PlayerViewModel
+import com.nikhil.sonora.ui.components.AlbumArt
 import kotlinx.coroutines.delay
 
 @Composable
@@ -102,22 +102,15 @@ fun NowPlayingScreen(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // Placeholder until real album art is added in a later step.
-            Surface(
+            AlbumArt(
+                albumId = state.albumId,
+                songId = state.mediaId.toLongOrNull() ?: 0L,
                 modifier = Modifier
                     .fillMaxWidth()
                     .aspectRatio(1f),
+                requestPx = 1024,
                 shape = RoundedCornerShape(28.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant,
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Text(
-                        text = state.title.take(1).uppercase(),
-                        style = MaterialTheme.typography.displayLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
+            )
 
             Spacer(modifier = Modifier.height(24.dp))
 
