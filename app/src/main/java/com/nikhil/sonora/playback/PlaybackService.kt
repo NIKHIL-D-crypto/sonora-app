@@ -2,6 +2,8 @@ package com.nikhil.sonora.playback
 
 import android.app.PendingIntent
 import android.content.Intent
+import android.os.Bundle
+import android.os.SystemClock
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -12,11 +14,18 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
+import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionResult
+import com.google.common.util.concurrent.Futures
+import com.google.common.util.concurrent.ListenableFuture
 import com.nikhil.sonora.MainActivity
 import com.nikhil.sonora.data.ListeningRepository
 import com.nikhil.sonora.data.db.AppDatabase
 import com.nikhil.sonora.domain.PlayTracker
+import com.nikhil.sonora.domain.SLEEP_FADE_MS
 import com.nikhil.sonora.domain.SavedSession
+import com.nikhil.sonora.domain.SleepTimerState
+import com.nikhil.sonora.domain.sleepFadeVolume
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -29,7 +38,7 @@ import kotlinx.coroutines.launch
 /**
  * Owns the player so music keeps playing in the background. It also provides the
  * "now playing" notification, lock-screen controls and headset button support,
- * remembers the queue for the next launch and counts plays.
+ * remembers the queue for the next launch, counts plays and runs the sleep timer.
  */
 @OptIn(UnstableApi::class)
 class PlaybackService : MediaSessionService() {
@@ -49,6 +58,42 @@ class PlaybackService : MediaSessionService() {
 
     private var tickJob: Job? = null
 
+    private var sleepState: SleepTimerState = SleepTimerState.Off
+    private var sleepJob: Job? = null
+
+    private val sessionCallback = object : MediaSession.Callback {
+        override fun onConnect(
+            session: MediaSession,
+            controller: MediaSession.ControllerInfo,
+        ): MediaSession.ConnectionResult {
+            // Only our own app (and its notification) may use the sleep timer command.
+            if (controller.packageName != packageName) {
+                return super.onConnect(session, controller)
+            }
+            val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon()
+                .add(SleepTimerProtocol.command)
+                .build()
+            return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
+                .setAvailableSessionCommands(commands)
+                .build()
+        }
+
+        override fun onCustomCommand(
+            session: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            customCommand: SessionCommand,
+            args: Bundle,
+        ): ListenableFuture<SessionResult> {
+            if (customCommand.customAction == SleepTimerProtocol.ACTION) {
+                handleSleepCommand(args)
+                return Futures.immediateFuture(
+                    SessionResult(SessionResult.RESULT_SUCCESS, SleepTimerProtocol.toBundle(sleepState)),
+                )
+            }
+            return super.onCustomCommand(session, controller, customCommand, args)
+        }
+    }
+
     private val playerListener = object : Player.Listener {
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
             tracker.startSong(mediaItem?.mediaId?.toLongOrNull())
@@ -67,6 +112,17 @@ class PlaybackService : MediaSessionService() {
             } else {
                 tickJob?.cancel()
                 player?.let { saveSession(it) }
+            }
+        }
+
+        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            // "End of this song" timer: the player has just paused at the end of the song.
+            if (!playWhenReady &&
+                reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM &&
+                sleepState == SleepTimerState.EndOfSong
+            ) {
+                player?.setPauseAtEndOfMediaItems(false)
+                setSleepState(SleepTimerState.Off)
             }
         }
 
@@ -119,12 +175,76 @@ class PlaybackService : MediaSessionService() {
         )
 
         mediaSession = MediaSession.Builder(this, exoPlayer)
+            .setCallback(sessionCallback)
             .setSessionActivity(sessionActivity)
             .build()
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? =
         mediaSession
+
+    // ---- sleep timer ----
+
+    private fun handleSleepCommand(args: Bundle) {
+        when (args.getInt(SleepTimerProtocol.KEY_MODE, SleepTimerProtocol.MODE_QUERY)) {
+            SleepTimerProtocol.MODE_OFF -> cancelSleepTimer()
+            SleepTimerProtocol.MODE_MINUTES ->
+                startSleepCountdown(args.getInt(SleepTimerProtocol.KEY_MINUTES, 0))
+            SleepTimerProtocol.MODE_END_OF_SONG -> startSleepAtEndOfSong()
+            else -> Unit // MODE_QUERY: the caller only wants the current state.
+        }
+    }
+
+    private fun setSleepState(state: SleepTimerState) {
+        sleepState = state
+        mediaSession?.setSessionExtras(SleepTimerProtocol.toBundle(state))
+    }
+
+    /** Stops whatever sleep timer is running and puts the volume back to normal. */
+    private fun resetSleepTimer() {
+        sleepJob?.cancel()
+        sleepJob = null
+        player?.let {
+            it.volume = 1f
+            it.setPauseAtEndOfMediaItems(false)
+        }
+    }
+
+    private fun cancelSleepTimer() {
+        resetSleepTimer()
+        setSleepState(SleepTimerState.Off)
+    }
+
+    private fun startSleepCountdown(minutes: Int) {
+        if (minutes <= 0) return
+        resetSleepTimer()
+        val endAt = SystemClock.elapsedRealtime() + minutes * 60_000L
+        setSleepState(SleepTimerState.Countdown(endAt))
+
+        sleepJob = mainScope.launch {
+            // Nothing to do until the fade-out starts.
+            delay((endAt - SLEEP_FADE_MS - SystemClock.elapsedRealtime()).coerceAtLeast(0L))
+            while (isActive) {
+                val remaining = endAt - SystemClock.elapsedRealtime()
+                if (remaining <= 0L) break
+                player?.volume = sleepFadeVolume(remaining)
+                delay(FADE_STEP_MS)
+            }
+            // Time is up: pause, then restore the volume for the next time you press play.
+            player?.pause()
+            player?.volume = 1f
+            sleepJob = null
+            setSleepState(SleepTimerState.Off)
+        }
+    }
+
+    private fun startSleepAtEndOfSong() {
+        resetSleepTimer()
+        player?.setPauseAtEndOfMediaItems(true)
+        setSleepState(SleepTimerState.EndOfSong)
+    }
+
+    // ---- listening statistics and saved queue ----
 
     /** While music is playing: counts listening time and saves the position every few seconds. */
     private fun startTicking() {
@@ -163,6 +283,7 @@ class PlaybackService : MediaSessionService() {
 
     override fun onDestroy() {
         tickJob?.cancel()
+        sleepJob?.cancel()
         player?.let { current ->
             saveSession(current)
             current.removeListener(playerListener)
@@ -180,5 +301,6 @@ class PlaybackService : MediaSessionService() {
     private companion object {
         const val TICK_MS = 1_000L
         const val SAVE_EVERY_TICKS = 10
+        const val FADE_STEP_MS = 100L
     }
 }

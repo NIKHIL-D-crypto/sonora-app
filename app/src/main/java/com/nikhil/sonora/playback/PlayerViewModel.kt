@@ -12,12 +12,14 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
+import androidx.media3.session.SessionResult
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.MoreExecutors
 import com.nikhil.sonora.data.ListeningRepository
 import com.nikhil.sonora.data.art.ArtProvider
 import com.nikhil.sonora.data.db.AppDatabase
+import com.nikhil.sonora.domain.SleepTimerState
 import com.nikhil.sonora.domain.Song
 import com.nikhil.sonora.domain.restoreQueue
 import kotlinx.coroutines.CompletableDeferred
@@ -42,18 +44,47 @@ data class PlayerUiState(
     val repeatMode: Int = Player.REPEAT_MODE_OFF,
 )
 
+/** One song in the queue, as shown on the Queue screen. */
+data class QueueItem(
+    val songId: Long,
+    val albumId: Long,
+    val title: String,
+    val artist: String?,
+)
+
+data class QueueState(
+    val items: List<QueueItem> = emptyList(),
+    /** Position of the song that is playing, or -1 if the queue is empty. */
+    val currentIndex: Int = -1,
+)
+
 /** Talks to [PlaybackService] and exposes what is playing to the UI. */
 class PlayerViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _uiState = MutableStateFlow(PlayerUiState())
     val uiState: StateFlow<PlayerUiState> = _uiState.asStateFlow()
 
+    private val _queue = MutableStateFlow(QueueState())
+    val queue: StateFlow<QueueState> = _queue.asStateFlow()
+
+    private val _sleepTimer = MutableStateFlow<SleepTimerState>(SleepTimerState.Off)
+    val sleepTimer: StateFlow<SleepTimerState> = _sleepTimer.asStateFlow()
+
     private val listening = ListeningRepository(AppDatabase.get(application).listeningDao())
+
+    // The service tells us whenever the sleep timer starts, changes or ends.
+    private val controllerListener = object : MediaController.Listener {
+        override fun onExtrasChanged(controller: MediaController, extras: Bundle) {
+            _sleepTimer.value = SleepTimerProtocol.fromBundle(extras)
+        }
+    }
 
     private val controllerFuture: ListenableFuture<MediaController> = MediaController.Builder(
         application,
         SessionToken(application, ComponentName(application, PlaybackService::class.java)),
-    ).buildAsync()
+    )
+        .setListener(controllerListener)
+        .buildAsync()
 
     private var controller: MediaController? = null
 
@@ -65,6 +96,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private val playerListener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) {
             publish(player)
+            publishQueue(player, rebuild = events.contains(Player.EVENT_TIMELINE_CHANGED))
         }
     }
 
@@ -76,7 +108,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                     controller = connected
                     connected.addListener(playerListener)
                     publish(connected)
+                    publishQueue(connected, rebuild = true)
                     controllerReady.complete(connected)
+                    // Learn about a sleep timer that is already running.
+                    sendSleepCommand(connected, SleepTimerProtocol.MODE_QUERY)
                 } catch (e: Exception) {
                     // Could not connect to the playback service: playback stays unavailable.
                 }
@@ -117,6 +152,85 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         player.prepare()
         player.play()
     }
+
+    // ---- queue ----
+
+    /** Puts [song] right after the song that is playing. Starts it if nothing is queued. */
+    fun playNext(song: Song) {
+        val player = controller ?: return
+        if (player.mediaItemCount == 0) {
+            playSongs(listOf(song), 0)
+        } else {
+            player.addMediaItem(player.currentMediaItemIndex + 1, song.toMediaItem())
+        }
+    }
+
+    /** Puts [song] at the end of the queue. Starts it if nothing is queued. */
+    fun addToQueue(song: Song) {
+        val player = controller ?: return
+        if (player.mediaItemCount == 0) {
+            playSongs(listOf(song), 0)
+        } else {
+            player.addMediaItem(song.toMediaItem())
+        }
+    }
+
+    /** Jumps to the song at [index] in the queue and plays it. */
+    fun playQueueIndex(index: Int) {
+        val player = controller ?: return
+        if (index !in 0 until player.mediaItemCount) return
+        player.seekToDefaultPosition(index)
+        player.play()
+    }
+
+    fun removeFromQueue(index: Int) {
+        val player = controller ?: return
+        if (index !in 0 until player.mediaItemCount) return
+        player.removeMediaItem(index)
+    }
+
+    fun moveInQueue(from: Int, to: Int) {
+        val player = controller ?: return
+        val last = player.mediaItemCount - 1
+        if (from !in 0..last || to !in 0..last || from == to) return
+        player.moveMediaItem(from, to)
+    }
+
+    // ---- sleep timer ----
+
+    fun startSleepTimer(minutes: Int) {
+        val player = controller ?: return
+        sendSleepCommand(player, SleepTimerProtocol.MODE_MINUTES, minutes)
+    }
+
+    fun sleepAtEndOfSong() {
+        val player = controller ?: return
+        sendSleepCommand(player, SleepTimerProtocol.MODE_END_OF_SONG)
+    }
+
+    fun cancelSleepTimer() {
+        val player = controller ?: return
+        sendSleepCommand(player, SleepTimerProtocol.MODE_OFF)
+    }
+
+    private fun sendSleepCommand(player: MediaController, mode: Int, minutes: Int = 0) {
+        val result: ListenableFuture<SessionResult> = player.sendCustomCommand(
+            SleepTimerProtocol.command,
+            SleepTimerProtocol.request(mode, minutes),
+        )
+        result.addListener(
+            {
+                try {
+                    _sleepTimer.value = SleepTimerProtocol.fromBundle(result.get().extras)
+                } catch (e: Exception) {
+                    // The service did not answer: keep showing the last known state.
+                }
+            },
+            MoreExecutors.directExecutor(),
+        )
+    }
+
+    // ---- basic controls ----
 
     fun togglePlayPause() {
         val player = controller ?: return
@@ -170,6 +284,30 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             isPlaying = player.playWhenReady && player.playbackState != Player.STATE_ENDED,
             shuffleEnabled = player.shuffleModeEnabled,
             repeatMode = player.repeatMode,
+        )
+    }
+
+    /** Rebuilds the queue list only when the queue itself changed, otherwise just moves the marker. */
+    private fun publishQueue(player: Player, rebuild: Boolean) {
+        val current = _queue.value
+        val count = player.mediaItemCount
+        if (!rebuild && current.items.size == count) {
+            if (current.currentIndex != player.currentMediaItemIndex) {
+                _queue.value = current.copy(currentIndex = player.currentMediaItemIndex)
+            }
+            return
+        }
+        _queue.value = QueueState(
+            items = List(count) { index ->
+                val item = player.getMediaItemAt(index)
+                QueueItem(
+                    songId = item.mediaId.toLongOrNull() ?: 0L,
+                    albumId = item.mediaMetadata.extras?.getLong(EXTRA_ALBUM_ID) ?: 0L,
+                    title = item.mediaMetadata.title?.toString().orEmpty(),
+                    artist = item.mediaMetadata.artist?.toString(),
+                )
+            },
+            currentIndex = if (count == 0) -1 else player.currentMediaItemIndex,
         )
     }
 

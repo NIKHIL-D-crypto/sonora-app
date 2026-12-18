@@ -159,7 +159,8 @@ private fun SmartListRow(
  * Optional extras: [subtitle] (shown before the song count), [header] (for example a big
  * cover picture), [songDetail] (a short text such as "3 plays" in each row),
  * [sectionTitle] (a heading is shown whenever it changes, for example the album name)
- * and [showSongArt] (turn the small cover in each row off).
+ * and [showSongArt] (turn the small cover in each row off). [onPlayNext] and [onAddToQueue]
+ * add those entries to each song's menu.
  */
 @Composable
 fun PlaylistDetailScreen(
@@ -171,6 +172,8 @@ fun PlaylistDetailScreen(
     onShuffle: (List<Song>) -> Unit,
     onToggleFavorite: (Long) -> Unit,
     onAddToPlaylist: (Song) -> Unit,
+    onPlayNext: ((Song) -> Unit)? = null,
+    onAddToQueue: ((Song) -> Unit)? = null,
     editable: Boolean = true,
     subtitle: String? = null,
     header: (@Composable () -> Unit)? = null,
@@ -311,6 +314,8 @@ fun PlaylistDetailScreen(
                             onClick = { onPlay(songs, index) },
                             detail = songDetail(song),
                             showArt = showSongArt,
+                            onPlayNext = onPlayNext?.let { action -> { action(song) } },
+                            onAddToQueue = onAddToQueue?.let { action -> { action(song) } },
                             onAddToPlaylist = { onAddToPlaylist(song) },
                             onRemoveFromPlaylist = removeAction,
                         )
