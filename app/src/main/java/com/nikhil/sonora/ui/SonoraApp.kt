@@ -87,6 +87,7 @@ import com.nikhil.sonora.ui.playlists.NamePlaylistDialog
 import com.nikhil.sonora.ui.playlists.PlaylistDetailScreen
 import com.nikhil.sonora.ui.playlists.PlaylistsScreen
 import com.nikhil.sonora.ui.playlists.SmartList
+import com.nikhil.sonora.ui.queue.QueueScreen
 import kotlinx.coroutines.launch
 
 private enum class Tab(@StringRes val label: Int, @DrawableRes val icon: Int) {
@@ -121,11 +122,13 @@ fun SonoraApp(
     val playlistEntries by libraryViewModel.playlistEntries.collectAsStateWithLifecycle()
     val playStats by libraryViewModel.playStats.collectAsStateWithLifecycle()
     val playerState by playerViewModel.uiState.collectAsStateWithLifecycle()
+    val queue by playerViewModel.queue.collectAsStateWithLifecycle()
 
     var hasPermission by remember { mutableStateOf(hasAudioPermission(context)) }
     var permissionDenied by remember { mutableStateOf(false) }
     var askedForNotifications by rememberSaveable { mutableStateOf(false) }
     var showNowPlaying by rememberSaveable { mutableStateOf(false) }
+    var showQueue by rememberSaveable { mutableStateOf(false) }
     var tabIndex by rememberSaveable { mutableIntStateOf(0) }
     var libraryModeIndex by rememberSaveable { mutableIntStateOf(0) }
 
@@ -143,6 +146,15 @@ fun SonoraApp(
         scope.launch { snackbarHostState.showSnackbar(text) }
     }
 
+    val playNext: (Song) -> Unit = { song ->
+        playerViewModel.playNext(song)
+        showMessage(context.getString(R.string.playing_next, song.title))
+    }
+    val addToQueue: (Song) -> Unit = { song ->
+        playerViewModel.addToQueue(song)
+        showMessage(context.getString(R.string.added_to_queue, song.title))
+    }
+
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { granted ->
@@ -158,6 +170,9 @@ fun SonoraApp(
     // The system Back button closes Now Playing first, then whatever list is open.
     BackHandler(enabled = showNowPlaying) {
         showNowPlaying = false
+    }
+    BackHandler(enabled = showNowPlaying && showQueue) {
+        showQueue = false
     }
     BackHandler(enabled = !showNowPlaying && tab == Tab.LIBRARY && openBrowseKey != null) {
         openBrowseKey = null
@@ -200,7 +215,16 @@ fun SonoraApp(
     val unknownAlbum = stringResource(R.string.unknown_album)
     val variousArtists = stringResource(R.string.various_artists)
 
-    if (showNowPlaying && playerState.hasMedia) {
+    if (showNowPlaying && showQueue && playerState.hasMedia) {
+        QueueScreen(
+            queue = queue,
+            shuffleEnabled = playerState.shuffleEnabled,
+            onBack = { showQueue = false },
+            onPlayIndex = playerViewModel::playQueueIndex,
+            onMove = playerViewModel::moveInQueue,
+            onRemove = playerViewModel::removeFromQueue,
+        )
+    } else if (showNowPlaying && playerState.hasMedia) {
         val playingSongId = playerState.mediaId.toLongOrNull()
         NowPlayingScreen(
             state = playerState,
@@ -209,7 +233,11 @@ fun SonoraApp(
             onToggleFavorite = {
                 if (playingSongId != null) libraryViewModel.toggleFavorite(playingSongId)
             },
-            onClose = { showNowPlaying = false },
+            onClose = {
+                showNowPlaying = false
+                showQueue = false
+            },
+            onOpenQueue = { showQueue = true },
         )
     } else {
         Scaffold(
@@ -333,6 +361,8 @@ fun SonoraApp(
                                                     playerViewModel.playSongs(queue.shuffled(), 0)
                                                 },
                                                 onToggleFavorite = libraryViewModel::toggleFavorite,
+                                                onPlayNext = playNext,
+                                                onAddToQueue = addToQueue,
                                                 onAddToPlaylist = { songToAdd = it },
                                                 editable = false,
                                                 showSongArt = false,
@@ -370,6 +400,8 @@ fun SonoraApp(
                                                     playerViewModel.playSongs(queue.shuffled(), 0)
                                                 },
                                                 onToggleFavorite = libraryViewModel::toggleFavorite,
+                                                onPlayNext = playNext,
+                                                onAddToQueue = addToQueue,
                                                 onAddToPlaylist = { songToAdd = it },
                                                 editable = false,
                                                 sectionTitle = { song -> song.album ?: unknownAlbum },
@@ -391,6 +423,8 @@ fun SonoraApp(
                                                     playerViewModel.playSongs(queue.shuffled(), 0)
                                                 },
                                                 onToggleFavorite = libraryViewModel::toggleFavorite,
+                                                onPlayNext = playNext,
+                                                onAddToQueue = addToQueue,
                                                 onAddToPlaylist = { songToAdd = it },
                                                 editable = false,
                                             )
@@ -406,6 +440,8 @@ fun SonoraApp(
                                                 emptyBody = stringResource(R.string.empty_body),
                                                 onSongClick = playerViewModel::playSongs,
                                                 onToggleFavorite = libraryViewModel::toggleFavorite,
+                                                onPlayNext = playNext,
+                                                onAddToQueue = addToQueue,
                                                 onAddToPlaylist = { songToAdd = it },
                                             )
 
@@ -445,6 +481,8 @@ fun SonoraApp(
                                 emptyBody = stringResource(R.string.favorites_empty_body),
                                 onSongClick = playerViewModel::playSongs,
                                 onToggleFavorite = libraryViewModel::toggleFavorite,
+                                onPlayNext = playNext,
+                                onAddToQueue = addToQueue,
                                 onAddToPlaylist = { songToAdd = it },
                             )
                         }
@@ -473,6 +511,8 @@ fun SonoraApp(
                                     onPlay = playerViewModel::playSongs,
                                     onShuffle = { queue -> playerViewModel.playSongs(queue.shuffled(), 0) },
                                     onToggleFavorite = libraryViewModel::toggleFavorite,
+                                    onPlayNext = playNext,
+                                    onAddToQueue = addToQueue,
                                     onAddToPlaylist = { songToAdd = it },
                                     editable = false,
                                     songDetail = { song ->
@@ -498,6 +538,8 @@ fun SonoraApp(
                                         onPlay = playerViewModel::playSongs,
                                         onShuffle = { queue -> playerViewModel.playSongs(queue.shuffled(), 0) },
                                         onToggleFavorite = libraryViewModel::toggleFavorite,
+                                        onPlayNext = playNext,
+                                        onAddToQueue = addToQueue,
                                         onAddToPlaylist = { songToAdd = it },
                                         onRemoveSong = { songId ->
                                             libraryViewModel.removeFromPlaylist(open.id, songId)

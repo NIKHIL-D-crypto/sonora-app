@@ -73,7 +73,8 @@ fun CenteredMessage(
 /**
  * One song in a list, with its cover picture unless [showArt] is false. [detail], if given
  * (for example "3 plays"), is shown first in the second line. The three-dot menu shows only
- * the actions that are given: [onAddToPlaylist] and/or [onRemoveFromPlaylist].
+ * the actions that are given: [onPlayNext], [onAddToQueue], [onAddToPlaylist] and/or
+ * [onRemoveFromPlaylist].
  */
 @Composable
 fun SongRow(
@@ -84,6 +85,8 @@ fun SongRow(
     onClick: () -> Unit,
     detail: String? = null,
     showArt: Boolean = true,
+    onPlayNext: (() -> Unit)? = null,
+    onAddToQueue: (() -> Unit)? = null,
     onAddToPlaylist: (() -> Unit)? = null,
     onRemoveFromPlaylist: (() -> Unit)? = null,
 ) {
@@ -125,7 +128,9 @@ fun SongRow(
                         },
                     )
                 }
-                if (onAddToPlaylist != null || onRemoveFromPlaylist != null) {
+                if (onPlayNext != null || onAddToQueue != null ||
+                    onAddToPlaylist != null || onRemoveFromPlaylist != null
+                ) {
                     Box {
                         IconButton(onClick = { menuOpen = true }) {
                             Icon(
@@ -138,6 +143,24 @@ fun SongRow(
                             expanded = menuOpen,
                             onDismissRequest = { menuOpen = false },
                         ) {
+                            if (onPlayNext != null) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.play_next)) },
+                                    onClick = {
+                                        menuOpen = false
+                                        onPlayNext()
+                                    },
+                                )
+                            }
+                            if (onAddToQueue != null) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.add_to_queue)) },
+                                    onClick = {
+                                        menuOpen = false
+                                        onAddToQueue()
+                                    },
+                                )
+                            }
                             if (onAddToPlaylist != null) {
                                 DropdownMenuItem(
                                     text = { Text(stringResource(R.string.add_to_playlist)) },

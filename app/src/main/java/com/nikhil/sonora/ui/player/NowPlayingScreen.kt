@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
@@ -41,6 +42,7 @@ import com.nikhil.sonora.R
 import com.nikhil.sonora.domain.formatDuration
 import com.nikhil.sonora.playback.PlayerUiState
 import com.nikhil.sonora.playback.PlayerViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nikhil.sonora.ui.components.AlbumArt
 import kotlinx.coroutines.delay
 
@@ -51,6 +53,7 @@ fun NowPlayingScreen(
     isFavorite: Boolean,
     onToggleFavorite: () -> Unit,
     onClose: () -> Unit,
+    onOpenQueue: () -> Unit,
 ) {
     var positionMs by remember { mutableLongStateOf(0L) }
     var isDragging by remember { mutableStateOf(false) }
@@ -67,6 +70,7 @@ fun NowPlayingScreen(
     val duration = state.durationMs.coerceAtLeast(0L)
     val shownPosition = (if (isDragging) dragPositionMs else positionMs).coerceIn(0L, duration)
     val unknownArtist = stringResource(R.string.unknown_artist)
+    val sleepTimer by playerViewModel.sleepTimer.collectAsStateWithLifecycle()
     val inactive = MaterialTheme.colorScheme.onSurfaceVariant
     val active = MaterialTheme.colorScheme.primary
 
@@ -215,6 +219,30 @@ fun NowPlayingScreen(
                         tint = if (state.repeatMode == Player.REPEAT_MODE_OFF) inactive else active,
                     )
                 }
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                TextButton(onClick = onOpenQueue) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_queue_music),
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp),
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(stringResource(R.string.queue_title))
+                }
+                SleepTimerButton(
+                    state = sleepTimer,
+                    onStartMinutes = playerViewModel::startSleepTimer,
+                    onEndOfSong = playerViewModel::sleepAtEndOfSong,
+                    onCancel = playerViewModel::cancelSleepTimer,
+                )
             }
         }
     }

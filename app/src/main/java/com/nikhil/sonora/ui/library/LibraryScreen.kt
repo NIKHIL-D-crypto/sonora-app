@@ -59,6 +59,8 @@ fun LibraryScreen(
     emptyBody: String,
     onSongClick: (queue: List<Song>, index: Int) -> Unit,
     onToggleFavorite: (Long) -> Unit,
+    onPlayNext: (Song) -> Unit,
+    onAddToQueue: (Song) -> Unit,
     onAddToPlaylist: (Song) -> Unit,
 ) {
     val resources = LocalContext.current.resources
@@ -156,6 +158,8 @@ fun LibraryScreen(
                                 focusManager.clearFocus()
                                 onSongClick(shown, index)
                             },
+                            onPlayNext = { onPlayNext(song) },
+                            onAddToQueue = { onAddToQueue(song) },
                             onAddToPlaylist = { onAddToPlaylist(song) },
                         )
                     }
