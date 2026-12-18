@@ -65,6 +65,16 @@ ksp {
     arg("room.schemaLocation", "$projectDir/schemas")
 }
 
+// The debug and the release build both write Room's schema file into that folder.
+// If they run at the same time, one can read the file while the other is still writing
+// it, which fails the build with a JSON error about an empty file.
+// So run the release step after the debug step.
+tasks.configureEach {
+    if (name == "kspReleaseKotlin") {
+        mustRunAfter("kspDebugKotlin")
+    }
+}
+
 dependencies {
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
