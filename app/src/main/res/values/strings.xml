@@ -119,4 +119,14 @@
     <string name="sleep_label_end_of_song">End of song</string>
     <string name="sleep_status_countdown">Music stops in %1$s</string>
     <string name="sleep_status_end_of_song">Music stops after this song</string>
+
+    <string name="equalizer_title">Equalizer</string>
+    <string name="equalizer_not_supported">This phone does not offer an equalizer.</string>
+    <string name="bass_boost">Bass boost</string>
+    <string name="loudness_boost">Loudness boost</string>
+    <string name="fade_title">Fade between songs</string>
+    <string name="fade_off">Off</string>
+    <string name="fade_seconds">%d s</string>
+    <string name="fade_note">Each song fades out and the next fades in. Turn it off to keep songs gapless.</string>
+    <string name="effects_note">Phones differ: only the effects your phone supports are shown.</string>
 </resources>

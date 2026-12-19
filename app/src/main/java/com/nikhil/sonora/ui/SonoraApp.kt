@@ -78,6 +78,7 @@ import com.nikhil.sonora.ui.browse.LibraryModeChips
 import com.nikhil.sonora.ui.components.AlbumArt
 import com.nikhil.sonora.ui.components.CenteredMessage
 import com.nikhil.sonora.ui.components.albumCountText
+import com.nikhil.sonora.ui.equalizer.EqualizerScreen
 import com.nikhil.sonora.ui.library.LibraryScreen
 import com.nikhil.sonora.ui.library.LibraryUiState
 import com.nikhil.sonora.ui.library.LibraryViewModel
@@ -123,12 +124,14 @@ fun SonoraApp(
     val playStats by libraryViewModel.playStats.collectAsStateWithLifecycle()
     val playerState by playerViewModel.uiState.collectAsStateWithLifecycle()
     val queue by playerViewModel.queue.collectAsStateWithLifecycle()
+    val audioEffects by playerViewModel.audioEffects.collectAsStateWithLifecycle()
 
     var hasPermission by remember { mutableStateOf(hasAudioPermission(context)) }
     var permissionDenied by remember { mutableStateOf(false) }
     var askedForNotifications by rememberSaveable { mutableStateOf(false) }
     var showNowPlaying by rememberSaveable { mutableStateOf(false) }
     var showQueue by rememberSaveable { mutableStateOf(false) }
+    var showEqualizer by rememberSaveable { mutableStateOf(false) }
     var tabIndex by rememberSaveable { mutableIntStateOf(0) }
     var libraryModeIndex by rememberSaveable { mutableIntStateOf(0) }
 
@@ -173,6 +176,9 @@ fun SonoraApp(
     }
     BackHandler(enabled = showNowPlaying && showQueue) {
         showQueue = false
+    }
+    BackHandler(enabled = showNowPlaying && showEqualizer) {
+        showEqualizer = false
     }
     BackHandler(enabled = !showNowPlaying && tab == Tab.LIBRARY && openBrowseKey != null) {
         openBrowseKey = null
@@ -224,6 +230,13 @@ fun SonoraApp(
             onMove = playerViewModel::moveInQueue,
             onRemove = playerViewModel::removeFromQueue,
         )
+    } else if (showNowPlaying && showEqualizer && playerState.hasMedia) {
+        EqualizerScreen(
+            state = audioEffects,
+            onBack = { showEqualizer = false },
+            onPreview = playerViewModel::previewAudioSettings,
+            onCommit = playerViewModel::commitAudioSettings,
+        )
     } else if (showNowPlaying && playerState.hasMedia) {
         val playingSongId = playerState.mediaId.toLongOrNull()
         NowPlayingScreen(
@@ -236,8 +249,13 @@ fun SonoraApp(
             onClose = {
                 showNowPlaying = false
                 showQueue = false
+                showEqualizer = false
             },
             onOpenQueue = { showQueue = true },
+            onOpenEqualizer = {
+                showEqualizer = true
+                playerViewModel.loadAudioEffects()
+            },
         )
     } else {
         Scaffold(
