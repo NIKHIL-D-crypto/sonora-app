@@ -68,6 +68,7 @@ import com.nikhil.sonora.domain.folderSongs
 import com.nikhil.sonora.domain.mostPlayed
 import com.nikhil.sonora.domain.recentlyPlayed
 import com.nikhil.sonora.domain.songsInPlaylist
+import com.nikhil.sonora.domain.withFolderVisibility
 import com.nikhil.sonora.playback.PlayerUiState
 import com.nikhil.sonora.playback.PlayerViewModel
 import com.nikhil.sonora.ui.browse.AlbumsScreen
@@ -78,6 +79,7 @@ import com.nikhil.sonora.ui.browse.LibraryModeChips
 import com.nikhil.sonora.ui.components.AlbumArt
 import com.nikhil.sonora.ui.components.CenteredMessage
 import com.nikhil.sonora.ui.components.albumCountText
+import com.nikhil.sonora.ui.equalizer.EqualizerScreen
 import com.nikhil.sonora.ui.library.LibraryScreen
 import com.nikhil.sonora.ui.library.LibraryUiState
 import com.nikhil.sonora.ui.library.LibraryViewModel
@@ -87,6 +89,8 @@ import com.nikhil.sonora.ui.playlists.NamePlaylistDialog
 import com.nikhil.sonora.ui.playlists.PlaylistDetailScreen
 import com.nikhil.sonora.ui.playlists.PlaylistsScreen
 import com.nikhil.sonora.ui.playlists.SmartList
+import com.nikhil.sonora.ui.settings.FolderSettingsScreen
+import com.nikhil.sonora.ui.settings.SettingsScreen
 import com.nikhil.sonora.ui.queue.QueueScreen
 import kotlinx.coroutines.launch
 
@@ -94,6 +98,7 @@ private enum class Tab(@StringRes val label: Int, @DrawableRes val icon: Int) {
     LIBRARY(R.string.tab_library, R.drawable.ic_music_note),
     PLAYLISTS(R.string.tab_playlists, R.drawable.ic_queue_music),
     FAVORITES(R.string.tab_favorites, R.drawable.ic_favorite),
+    SETTINGS(R.string.tab_settings, R.drawable.ic_settings),
 }
 
 private val audioPermission: String
@@ -121,14 +126,18 @@ fun SonoraApp(
     val playlists by libraryViewModel.playlists.collectAsStateWithLifecycle()
     val playlistEntries by libraryViewModel.playlistEntries.collectAsStateWithLifecycle()
     val playStats by libraryViewModel.playStats.collectAsStateWithLifecycle()
+    val settings by libraryViewModel.settings.collectAsStateWithLifecycle()
+    val scannedSongs by libraryViewModel.scannedSongs.collectAsStateWithLifecycle()
     val playerState by playerViewModel.uiState.collectAsStateWithLifecycle()
     val queue by playerViewModel.queue.collectAsStateWithLifecycle()
+    val audioEffects by playerViewModel.audioEffects.collectAsStateWithLifecycle()
 
     var hasPermission by remember { mutableStateOf(hasAudioPermission(context)) }
     var permissionDenied by remember { mutableStateOf(false) }
     var askedForNotifications by rememberSaveable { mutableStateOf(false) }
     var showNowPlaying by rememberSaveable { mutableStateOf(false) }
     var showQueue by rememberSaveable { mutableStateOf(false) }
+    var showEqualizer by rememberSaveable { mutableStateOf(false) }
     var tabIndex by rememberSaveable { mutableIntStateOf(0) }
     var libraryModeIndex by rememberSaveable { mutableIntStateOf(0) }
 
@@ -136,6 +145,7 @@ fun SonoraApp(
     var openBrowseKey by rememberSaveable { mutableStateOf<String?>(null) }
     var openPlaylistId by rememberSaveable { mutableStateOf<Long?>(null) }
     var openSmartIndex by rememberSaveable { mutableIntStateOf(-1) }
+    var showFolderSettings by rememberSaveable { mutableStateOf(false) }
     var songToAdd by remember { mutableStateOf<Song?>(null) }
     var songForNewPlaylist by remember { mutableStateOf<Song?>(null) }
 
@@ -173,6 +183,12 @@ fun SonoraApp(
     }
     BackHandler(enabled = showNowPlaying && showQueue) {
         showQueue = false
+    }
+    BackHandler(enabled = showNowPlaying && showEqualizer) {
+        showEqualizer = false
+    }
+    BackHandler(enabled = !showNowPlaying && tab == Tab.SETTINGS && showFolderSettings) {
+        showFolderSettings = false
     }
     BackHandler(enabled = !showNowPlaying && tab == Tab.LIBRARY && openBrowseKey != null) {
         openBrowseKey = null
@@ -224,6 +240,13 @@ fun SonoraApp(
             onMove = playerViewModel::moveInQueue,
             onRemove = playerViewModel::removeFromQueue,
         )
+    } else if (showNowPlaying && showEqualizer && playerState.hasMedia) {
+        EqualizerScreen(
+            state = audioEffects,
+            onBack = { showEqualizer = false },
+            onPreview = playerViewModel::previewAudioSettings,
+            onCommit = playerViewModel::commitAudioSettings,
+        )
     } else if (showNowPlaying && playerState.hasMedia) {
         val playingSongId = playerState.mediaId.toLongOrNull()
         NowPlayingScreen(
@@ -236,8 +259,13 @@ fun SonoraApp(
             onClose = {
                 showNowPlaying = false
                 showQueue = false
+                showEqualizer = false
             },
             onOpenQueue = { showQueue = true },
+            onOpenEqualizer = {
+                showEqualizer = true
+                playerViewModel.loadAudioEffects()
+            },
         )
     } else {
         Scaffold(
@@ -263,6 +291,7 @@ fun SonoraApp(
                                             openBrowseKey = null
                                             openPlaylistId = null
                                             openSmartIndex = -1
+                                            showFolderSettings = false
                                         }
                                         tabIndex = entry.ordinal
                                     },
@@ -561,6 +590,43 @@ fun SonoraApp(
                                     onOpen = { openPlaylistId = it },
                                     onOpenSmart = { openSmartIndex = it.ordinal },
                                     onCreate = libraryViewModel::createPlaylist,
+                                )
+                            }
+                        }
+
+                        Tab.SETTINGS -> {
+                            val folders = remember(scannedSongs) { buildFolders(scannedSongs) }
+                            if (showFolderSettings) {
+                                FolderSettingsScreen(
+                                    folders = folders,
+                                    settings = settings,
+                                    onBack = { showFolderSettings = false },
+                                    onSetVisible = { path, visible ->
+                                        libraryViewModel.updateSettings { withFolderVisibility(it, path, visible) }
+                                    },
+                                    onReset = {
+                                        libraryViewModel.updateSettings {
+                                            it.copy(shownFolders = emptySet(), hiddenFolders = emptySet())
+                                        }
+                                    },
+                                )
+                            } else {
+                                SettingsScreen(
+                                    settings = settings,
+                                    folderCount = folders.size,
+                                    onThemeMode = { mode ->
+                                        libraryViewModel.updateSettings { it.copy(themeMode = mode) }
+                                    },
+                                    onDynamicColor = { enabled ->
+                                        libraryViewModel.updateSettings { it.copy(dynamicColor = enabled) }
+                                    },
+                                    onMinSongSeconds = { seconds ->
+                                        libraryViewModel.updateSettings { it.copy(minSongSeconds = seconds) }
+                                    },
+                                    onHideRecordings = { hide ->
+                                        libraryViewModel.updateSettings { it.copy(hideRecordings = hide) }
+                                    },
+                                    onOpenFolders = { showFolderSettings = true },
                                 )
                             }
                         }

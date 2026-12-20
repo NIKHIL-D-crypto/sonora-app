@@ -10,20 +10,23 @@ import com.nikhil.sonora.data.FavoritesRepository
 import com.nikhil.sonora.data.ListeningRepository
 import com.nikhil.sonora.data.MusicRepository
 import com.nikhil.sonora.data.PlaylistRepository
+import com.nikhil.sonora.data.SettingsRepository
 import com.nikhil.sonora.data.db.AppDatabase
+import com.nikhil.sonora.domain.AppSettings
 import com.nikhil.sonora.domain.PlayStat
 import com.nikhil.sonora.domain.PlaylistEntry
 import com.nikhil.sonora.domain.PlaylistSummary
 import com.nikhil.sonora.domain.Song
 import com.nikhil.sonora.domain.SortOrder
 import com.nikhil.sonora.domain.buildPlaylistSummaries
+import com.nikhil.sonora.domain.isSongVisible
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -47,9 +50,35 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
     private val favorites = FavoritesRepository(database.favoriteDao())
     private val playlistRepository = PlaylistRepository(database)
     private val listening = ListeningRepository(database.listeningDao())
+    private val settingsRepository = SettingsRepository.get(application)
 
-    private val _uiState = MutableStateFlow<LibraryUiState>(LibraryUiState.Loading)
-    val uiState: StateFlow<LibraryUiState> = _uiState.asStateFlow()
+    /** The result of scanning the phone, before the user's settings are applied. */
+    private sealed interface Scan {
+        data object Loading : Scan
+        data object Error : Scan
+        data class Done(val songs: List<Song>) : Scan
+    }
+
+    private val scan = MutableStateFlow<Scan>(Scan.Loading)
+
+    val settings: StateFlow<AppSettings> = settingsRepository.settings
+
+    /** Every music file found, including the ones the settings hide. Used by the folder settings. */
+    val scannedSongs: StateFlow<List<Song>> = scan
+        .map { (it as? Scan.Done)?.songs.orEmpty() }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    /** The library as the user wants to see it: the scan with the settings applied. */
+    val uiState: StateFlow<LibraryUiState> = combine(scan, settingsRepository.settings) { result, current ->
+        when (result) {
+            Scan.Loading -> LibraryUiState.Loading
+            Scan.Error -> LibraryUiState.Error
+            is Scan.Done -> {
+                val visible = result.songs.filter { isSongVisible(it, current) }
+                if (visible.isEmpty()) LibraryUiState.Empty else LibraryUiState.Ready(visible)
+            }
+        }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, LibraryUiState.Loading)
 
     val songControls = SongListControls()
     val favoriteControls = SongListControls()
@@ -68,7 +97,7 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
     val playlists: StateFlow<List<PlaylistSummary>?> = combine(
         playlistRepository.playlists,
         playlistRepository.entries,
-        _uiState,
+        uiState,
     ) { lists, entries, state ->
         val available = (state as? LibraryUiState.Ready)?.songs?.map { it.id }?.toSet().orEmpty()
         buildPlaylistSummaries(lists, entries, available)
@@ -80,18 +109,21 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
     fun refresh() {
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
-            if (_uiState.value !is LibraryUiState.Ready) {
-                _uiState.value = LibraryUiState.Loading
+            if (scan.value !is Scan.Done) {
+                scan.value = Scan.Loading
             }
-            _uiState.value = try {
-                val songs = repository.loadSongs()
-                if (songs.isEmpty()) LibraryUiState.Empty else LibraryUiState.Ready(songs)
+            scan.value = try {
+                Scan.Done(repository.loadSongs())
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                LibraryUiState.Error
+                Scan.Error
             }
         }
+    }
+
+    fun updateSettings(transform: (AppSettings) -> AppSettings) {
+        settingsRepository.update(transform)
     }
 
     fun toggleFavorite(songId: Long) {

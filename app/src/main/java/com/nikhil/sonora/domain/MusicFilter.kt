@@ -1,11 +1,11 @@
 package com.nikhil.sonora.domain
 
-/** Simple rules for hiding audio that is probably not music (voice notes, recordings, ringtones). */
+/** Simple rules for spotting audio that is probably not music (voice notes, recordings, ringtones). */
 object MusicFilter {
 
     const val MIN_DURATION_MS = 30_000L
 
-    // Folder names, compared in lowercase. Any folder in the file's path that matches hides it.
+    // Folder names, compared in lowercase. Any folder in the path that matches counts.
     private val excludedFolders = setOf(
         "recordings",
         "recorder",
@@ -21,14 +21,20 @@ object MusicFilter {
         "alarms",
     )
 
+    private fun anyExcluded(folderNames: List<String>): Boolean =
+        folderNames.any { folder -> folder.startsWith("whatsapp") || folder in excludedFolders }
+
     fun isLikelyMusic(path: String?, durationMs: Long): Boolean {
         if (durationMs < MIN_DURATION_MS) return false
         if (path.isNullOrBlank()) return true
 
         // Drop the file name itself: only folder names count.
-        val folders = path.lowercase().split('/').dropLast(1)
-        return folders.none { folder ->
-            folder.startsWith("whatsapp") || folder in excludedFolders
-        }
+        return !anyExcluded(path.lowercase().split('/').dropLast(1))
+    }
+
+    /** True if [folder] (a folder path, not a file path) looks like voice recordings or chat audio. */
+    fun isRecordingFolder(folder: String?): Boolean {
+        if (folder.isNullOrBlank()) return false
+        return anyExcluded(folder.lowercase().split('/'))
     }
 }

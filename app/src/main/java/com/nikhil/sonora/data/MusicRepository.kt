@@ -2,7 +2,6 @@ package com.nikhil.sonora.data
 
 import android.content.Context
 import android.provider.MediaStore
-import com.nikhil.sonora.domain.MusicFilter
 import com.nikhil.sonora.domain.Song
 import com.nikhil.sonora.domain.cleanMetadata
 import com.nikhil.sonora.domain.folderOf
@@ -16,7 +15,8 @@ class MusicRepository(context: Context) {
     private val contentResolver = context.applicationContext.contentResolver
 
     // DATA (the file path) is deprecated on newer Android but still readable.
-    // We use it to recognise non-music folders and to group songs by folder.
+    // We use it to group songs by folder. Which songs are shown is decided later, with the
+    // user's settings (minimum length, hidden folders), so this returns every music file.
     @Suppress("DEPRECATION")
     suspend fun loadSongs(): List<Song> = withContext(Dispatchers.IO) {
         val projection = arrayOf(
@@ -56,7 +56,6 @@ class MusicRepository(context: Context) {
             while (cursor.moveToNext()) {
                 val durationMs = cursor.getLong(durationColumn)
                 val path = if (dataColumn >= 0) cursor.getString(dataColumn) else null
-                if (!MusicFilter.isLikelyMusic(path, durationMs)) continue
 
                 val fileName = cursor.getString(nameColumn).orEmpty()
                 songs += Song(
