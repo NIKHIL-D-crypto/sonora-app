@@ -19,6 +19,8 @@ import com.google.common.util.concurrent.MoreExecutors
 import com.nikhil.sonora.data.ListeningRepository
 import com.nikhil.sonora.data.art.ArtProvider
 import com.nikhil.sonora.data.db.AppDatabase
+import com.nikhil.sonora.domain.AudioEffectsState
+import com.nikhil.sonora.domain.AudioSettings
 import com.nikhil.sonora.domain.SleepTimerState
 import com.nikhil.sonora.domain.Song
 import com.nikhil.sonora.domain.restoreQueue
@@ -69,6 +71,14 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     private val _sleepTimer = MutableStateFlow<SleepTimerState>(SleepTimerState.Off)
     val sleepTimer: StateFlow<SleepTimerState> = _sleepTimer.asStateFlow()
+
+    private val _audioEffects = MutableStateFlow<AudioEffectsState?>(null)
+
+    /** Equalizer, bass, loudness and fade settings. Null until the service has answered. */
+    val audioEffects: StateFlow<AudioEffectsState?> = _audioEffects.asStateFlow()
+
+    // Counts changes made on screen, so an older answer from the service never undoes a newer change.
+    private var audioSettingsVersion = 0
 
     private val listening = ListeningRepository(AppDatabase.get(application).listeningDao())
 
@@ -224,6 +234,49 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                     _sleepTimer.value = SleepTimerProtocol.fromBundle(result.get().extras)
                 } catch (e: Exception) {
                     // The service did not answer: keep showing the last known state.
+                }
+            },
+            MoreExecutors.directExecutor(),
+        )
+    }
+
+    // ---- equalizer and other audio effects ----
+
+    /** Asks the service what this phone's equalizer can do and what is set right now. */
+    fun loadAudioEffects() {
+        viewModelScope.launch {
+            val player = controllerReady.await()
+            sendEffectsCommand(player, AudioEffectsProtocol.queryRequest())
+        }
+    }
+
+    /** Shows new settings on screen right away (for example while a slider is dragged). */
+    fun previewAudioSettings(settings: AudioSettings) {
+        val current = _audioEffects.value ?: return
+        audioSettingsVersion++
+        _audioEffects.value = current.copy(settings = settings)
+    }
+
+    /** Sends the settings that are on screen to the service, which applies and saves them. */
+    fun commitAudioSettings() {
+        val current = _audioEffects.value ?: return
+        val player = controller ?: return
+        sendEffectsCommand(player, AudioEffectsProtocol.applyRequest(current.settings))
+    }
+
+    private fun sendEffectsCommand(player: MediaController, request: Bundle) {
+        val version = audioSettingsVersion
+        val result: ListenableFuture<SessionResult> =
+            player.sendCustomCommand(AudioEffectsProtocol.command, request)
+        result.addListener(
+            {
+                try {
+                    val answer = AudioEffectsProtocol.stateFromBundle(result.get().extras)
+                    if (_audioEffects.value == null || audioSettingsVersion == version) {
+                        _audioEffects.value = answer
+                    }
+                } catch (e: Exception) {
+                    // The service did not answer: keep showing what we have.
                 }
             },
             MoreExecutors.directExecutor(),

@@ -54,6 +54,7 @@ fun NowPlayingScreen(
     onToggleFavorite: () -> Unit,
     onClose: () -> Unit,
     onOpenQueue: () -> Unit,
+    onOpenEqualizer: () -> Unit,
 ) {
     var positionMs by remember { mutableLongStateOf(0L) }
     var isDragging by remember { mutableStateOf(false) }
@@ -225,19 +226,22 @@ fun NowPlayingScreen(
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                TextButton(onClick = onOpenQueue) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_queue_music),
-                        contentDescription = null,
-                        modifier = Modifier.size(20.dp),
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(stringResource(R.string.queue_title))
-                }
+                ActionTile(
+                    icon = R.drawable.ic_queue_music,
+                    label = stringResource(R.string.queue_title),
+                    onClick = onOpenQueue,
+                    modifier = Modifier.weight(1f),
+                )
+                ActionTile(
+                    icon = R.drawable.ic_equalizer,
+                    label = stringResource(R.string.equalizer_title),
+                    onClick = onOpenEqualizer,
+                    modifier = Modifier.weight(1f),
+                )
                 SleepTimerButton(
+                    modifier = Modifier.weight(1f),
                     state = sleepTimer,
                     onStartMinutes = playerViewModel::startSleepTimer,
                     onEndOfSong = playerViewModel::sleepAtEndOfSong,
