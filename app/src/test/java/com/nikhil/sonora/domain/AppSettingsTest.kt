@@ -113,12 +113,12 @@ class AppSettingsTest {
     // ---- defaults ----
 
     @Test
-    fun defaults_matchTheOldBehaviour() {
+    fun defaults_areTheDarkPremiumLookAndTheOldFilterRules() {
         val settings = AppSettings()
         assertEquals(30, settings.minSongSeconds)
         assertTrue(settings.hideRecordings)
-        assertEquals(ThemeMode.SYSTEM, settings.themeMode)
-        assertTrue(settings.dynamicColor)
+        assertEquals(ThemeMode.DARK, settings.themeMode)
+        assertFalse(settings.dynamicColor)
     }
 
     @Test

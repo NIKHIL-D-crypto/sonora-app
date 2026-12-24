@@ -43,6 +43,7 @@ private fun remainingFor(state: SleepTimerState): Long =
 /** The sleep timer button on Now Playing. Shows the time left while the timer runs. */
 @Composable
 fun SleepTimerButton(
+    modifier: Modifier = Modifier,
     state: SleepTimerState,
     onStartMinutes: (Int) -> Unit,
     onEndOfSong: () -> Unit,
@@ -66,15 +67,12 @@ fun SleepTimerButton(
         SleepTimerState.EndOfSong -> stringResource(R.string.sleep_label_end_of_song)
     }
 
-    TextButton(onClick = { showDialog = true }) {
-        Icon(
-            painter = painterResource(R.drawable.ic_bedtime),
-            contentDescription = null,
-            modifier = Modifier.size(20.dp),
-        )
-        Spacer(modifier = Modifier.width(8.dp))
-        Text(label)
-    }
+    ActionTile(
+        icon = R.drawable.ic_bedtime,
+        label = label,
+        onClick = { showDialog = true },
+        modifier = modifier,
+    )
 
     if (showDialog) {
         AlertDialog(

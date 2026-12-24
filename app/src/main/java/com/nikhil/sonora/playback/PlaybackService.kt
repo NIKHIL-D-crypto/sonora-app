@@ -2,6 +2,7 @@ package com.nikhil.sonora.playback
 
 import android.app.PendingIntent
 import android.content.Intent
+import android.media.AudioManager
 import android.os.Bundle
 import android.os.SystemClock
 import androidx.annotation.OptIn
@@ -12,6 +13,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.session.CommandButton
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import androidx.media3.session.SessionCommand
@@ -19,13 +21,18 @@ import androidx.media3.session.SessionResult
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import com.nikhil.sonora.MainActivity
+import com.nikhil.sonora.R
 import com.nikhil.sonora.data.ListeningRepository
 import com.nikhil.sonora.data.db.AppDatabase
+import com.nikhil.sonora.domain.AudioCapabilities
+import com.nikhil.sonora.domain.AudioEffectsState
+import com.nikhil.sonora.domain.AudioSettings
 import com.nikhil.sonora.domain.PlayTracker
 import com.nikhil.sonora.domain.SLEEP_FADE_MS
 import com.nikhil.sonora.domain.SavedSession
 import com.nikhil.sonora.domain.SleepTimerState
 import com.nikhil.sonora.domain.sleepFadeVolume
+import com.nikhil.sonora.domain.songFadeVolume
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -38,7 +45,8 @@ import kotlinx.coroutines.launch
 /**
  * Owns the player so music keeps playing in the background. It also provides the
  * "now playing" notification, lock-screen controls and headset button support,
- * remembers the queue for the next launch, counts plays and runs the sleep timer.
+ * remembers the queue for the next launch, counts plays, runs the sleep timer and
+ * applies the equalizer, bass boost, loudness boost and song-change fades.
  */
 @OptIn(UnstableApi::class)
 class PlaybackService : MediaSessionService() {
@@ -61,17 +69,26 @@ class PlaybackService : MediaSessionService() {
     private var sleepState: SleepTimerState = SleepTimerState.Off
     private var sleepJob: Job? = null
 
+    // 1 = full volume. The sleep timer lowers it near its end.
+    private var sleepFactor = 1f
+
+    private lateinit var settingsStore: AudioSettingsStore
+    private var audioSettings = AudioSettings()
+    private var effects: AudioEffectsController? = null
+    private var fadeJob: Job? = null
+
     private val sessionCallback = object : MediaSession.Callback {
         override fun onConnect(
             session: MediaSession,
             controller: MediaSession.ControllerInfo,
         ): MediaSession.ConnectionResult {
-            // Only our own app (and its notification) may use the sleep timer command.
+            // Only our own app (and its notification) may use our custom commands.
             if (controller.packageName != packageName) {
                 return super.onConnect(session, controller)
             }
             val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon()
                 .add(SleepTimerProtocol.command)
+                .add(AudioEffectsProtocol.command)
                 .build()
             return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
                 .setAvailableSessionCommands(commands)
@@ -83,21 +100,32 @@ class PlaybackService : MediaSessionService() {
             controller: MediaSession.ControllerInfo,
             customCommand: SessionCommand,
             args: Bundle,
-        ): ListenableFuture<SessionResult> {
-            if (customCommand.customAction == SleepTimerProtocol.ACTION) {
-                handleSleepCommand(args)
-                return Futures.immediateFuture(
-                    SessionResult(SessionResult.RESULT_SUCCESS, SleepTimerProtocol.toBundle(sleepState)),
-                )
+        ): ListenableFuture<SessionResult> =
+            when (customCommand.customAction) {
+                SleepTimerProtocol.ACTION -> {
+                    handleSleepCommand(args)
+                    Futures.immediateFuture(
+                        SessionResult(SessionResult.RESULT_SUCCESS, SleepTimerProtocol.toBundle(sleepState)),
+                    )
+                }
+                AudioEffectsProtocol.ACTION -> {
+                    handleEffectsCommand(args)
+                    Futures.immediateFuture(
+                        SessionResult(
+                            SessionResult.RESULT_SUCCESS,
+                            AudioEffectsProtocol.stateToBundle(effectsState()),
+                        ),
+                    )
+                }
+                else -> super.onCustomCommand(session, controller, customCommand, args)
             }
-            return super.onCustomCommand(session, controller, customCommand, args)
-        }
     }
 
     private val playerListener = object : Player.Listener {
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
             tracker.startSong(mediaItem?.mediaId?.toLongOrNull())
             player?.let { saveSession(it) }
+            applyVolume()
         }
 
         override fun onTimelineChanged(timeline: Timeline, reason: Int) {
@@ -109,8 +137,10 @@ class PlaybackService : MediaSessionService() {
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             if (isPlaying) {
                 startTicking()
+                startFadeTicker()
             } else {
                 tickJob?.cancel()
+                fadeJob?.cancel()
                 player?.let { saveSession(it) }
             }
         }
@@ -142,12 +172,14 @@ class PlaybackService : MediaSessionService() {
             if (reason == Player.DISCONTINUITY_REASON_SEEK) {
                 player?.let { saveSession(it) }
             }
+            applyVolume()
         }
     }
 
     override fun onCreate() {
         super.onCreate()
         listening = ListeningRepository(AppDatabase.get(this).listeningDao())
+        settingsStore = AudioSettingsStore(this)
 
         val exoPlayer = ExoPlayer.Builder(this)
             .setAudioAttributes(
@@ -158,10 +190,23 @@ class PlaybackService : MediaSessionService() {
                 /* handleAudioFocus = */ true,
             )
             .setHandleAudioBecomingNoisy(true)
+            .setSeekBackIncrementMs(SKIP_MS)
+            .setSeekForwardIncrementMs(SKIP_MS)
             .setWakeMode(C.WAKE_MODE_LOCAL)
             .build()
         exoPlayer.addListener(playerListener)
         player = exoPlayer
+
+        // Audio effects attach to an audio session, so give the player one of our own.
+        val sessionId = getSystemService(AudioManager::class.java).generateAudioSessionId()
+        if (sessionId != AudioManager.ERROR) {
+            exoPlayer.setAudioSessionId(sessionId)
+            effects = AudioEffectsController(sessionId).also { controller ->
+                audioSettings = controller.applySettings(settingsStore.load())
+            }
+        } else {
+            audioSettings = settingsStore.load()
+        }
 
         // Tapping the notification or lock-screen player opens the app.
         val openAppIntent = Intent(this, MainActivity::class.java).apply {
@@ -176,12 +221,85 @@ class PlaybackService : MediaSessionService() {
 
         mediaSession = MediaSession.Builder(this, exoPlayer)
             .setCallback(sessionCallback)
+            .setMediaButtonPreferences(mediaButtonPreferences())
             .setSessionActivity(sessionActivity)
             .build()
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? =
         mediaSession
+
+    /**
+     * The buttons of the notification and the lock screen: back 10 seconds and forward
+     * 10 seconds beside play/pause, and the previous and next song after them.
+     */
+    private fun mediaButtonPreferences(): List<CommandButton> = listOf(
+        CommandButton.Builder(CommandButton.ICON_UNDEFINED)
+            .setCustomIconResId(R.drawable.ic_replay_10)
+            .setDisplayName(getString(R.string.skip_back_10))
+            .setPlayerCommand(Player.COMMAND_SEEK_BACK)
+            .setSlots(intArrayOf(CommandButton.SLOT_BACK))
+            .build(),
+        CommandButton.Builder(CommandButton.ICON_UNDEFINED)
+            .setCustomIconResId(R.drawable.ic_forward_10)
+            .setDisplayName(getString(R.string.skip_forward_10))
+            .setPlayerCommand(Player.COMMAND_SEEK_FORWARD)
+            .setSlots(intArrayOf(CommandButton.SLOT_FORWARD))
+            .build(),
+        CommandButton.Builder(CommandButton.ICON_PREVIOUS)
+            .setDisplayName(getString(R.string.previous))
+            .setPlayerCommand(Player.COMMAND_SEEK_TO_PREVIOUS)
+            .setSlots(intArrayOf(CommandButton.SLOT_OVERFLOW))
+            .build(),
+        CommandButton.Builder(CommandButton.ICON_NEXT)
+            .setDisplayName(getString(R.string.next))
+            .setPlayerCommand(Player.COMMAND_SEEK_TO_NEXT)
+            .setSlots(intArrayOf(CommandButton.SLOT_OVERFLOW))
+            .build(),
+    )
+
+    // ---- volume: song-change fade and sleep-timer fade work together ----
+
+    /** The player's volume is the song-change fade times the sleep-timer fade. */
+    private fun applyVolume() {
+        val current = player ?: return
+        val duration = current.duration.takeIf { it != C.TIME_UNSET } ?: 0L
+        val songFactor = songFadeVolume(current.currentPosition, duration, audioSettings.fadeMs.toLong())
+        current.volume = (songFactor * sleepFactor).coerceIn(0f, 1f)
+    }
+
+    /** While music plays and a fade is chosen: keeps the volume following the song position. */
+    private fun startFadeTicker() {
+        fadeJob?.cancel()
+        applyVolume()
+        if (audioSettings.fadeMs <= 0) return
+        fadeJob = mainScope.launch {
+            while (isActive) {
+                delay(FADE_STEP_MS)
+                applyVolume()
+            }
+        }
+    }
+
+    // ---- equalizer, bass boost, loudness boost, fade length ----
+
+    private fun effectsState() = AudioEffectsState(
+        capabilities = effects?.capabilities ?: AudioCapabilities(),
+        settings = audioSettings,
+    )
+
+    private fun handleEffectsCommand(args: Bundle) {
+        if (!AudioEffectsProtocol.isApplyRequest(args)) return // Only a request for the state.
+
+        val requested = AudioEffectsProtocol.settingsFromBundle(args)
+        val fadeChanged = requested.fadeMs != audioSettings.fadeMs
+        audioSettings = effects?.applySettings(requested) ?: requested
+        settingsStore.save(audioSettings)
+
+        if (fadeChanged) {
+            if (player?.isPlaying == true) startFadeTicker() else applyVolume()
+        }
+    }
 
     // ---- sleep timer ----
 
@@ -204,10 +322,9 @@ class PlaybackService : MediaSessionService() {
     private fun resetSleepTimer() {
         sleepJob?.cancel()
         sleepJob = null
-        player?.let {
-            it.volume = 1f
-            it.setPauseAtEndOfMediaItems(false)
-        }
+        sleepFactor = 1f
+        applyVolume()
+        player?.setPauseAtEndOfMediaItems(false)
     }
 
     private fun cancelSleepTimer() {
@@ -227,12 +344,14 @@ class PlaybackService : MediaSessionService() {
             while (isActive) {
                 val remaining = endAt - SystemClock.elapsedRealtime()
                 if (remaining <= 0L) break
-                player?.volume = sleepFadeVolume(remaining)
+                sleepFactor = sleepFadeVolume(remaining)
+                applyVolume()
                 delay(FADE_STEP_MS)
             }
             // Time is up: pause, then restore the volume for the next time you press play.
             player?.pause()
-            player?.volume = 1f
+            sleepFactor = 1f
+            applyVolume()
             sleepJob = null
             setSleepState(SleepTimerState.Off)
         }
@@ -284,6 +403,7 @@ class PlaybackService : MediaSessionService() {
     override fun onDestroy() {
         tickJob?.cancel()
         sleepJob?.cancel()
+        fadeJob?.cancel()
         player?.let { current ->
             saveSession(current)
             current.removeListener(playerListener)
@@ -292,6 +412,8 @@ class PlaybackService : MediaSessionService() {
             player.release()
             release()
         }
+        effects?.release()
+        effects = null
         mediaSession = null
         player = null
         mainScope.cancel()
@@ -302,5 +424,6 @@ class PlaybackService : MediaSessionService() {
         const val TICK_MS = 1_000L
         const val SAVE_EVERY_TICKS = 10
         const val FADE_STEP_MS = 100L
+        const val SKIP_MS = 10_000L
     }
 }

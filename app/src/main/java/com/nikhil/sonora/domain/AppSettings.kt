@@ -7,9 +7,9 @@ val MIN_SONG_SECONDS_OPTIONS = listOf(0, 15, 30, 60)
 
 /** Everything on the Settings screen except the audio effects. */
 data class AppSettings(
-    val themeMode: ThemeMode = ThemeMode.SYSTEM,
-    /** Use the wallpaper colors on Android 12 and newer. */
-    val dynamicColor: Boolean = true,
+    val themeMode: ThemeMode = ThemeMode.DARK,
+    /** Use the wallpaper colors on Android 12 and newer, instead of Sonora's own colors. */
+    val dynamicColor: Boolean = false,
     val minSongSeconds: Int = 30,
     /** Hide folders that look like voice recordings, call recordings or chat audio. */
     val hideRecordings: Boolean = true,

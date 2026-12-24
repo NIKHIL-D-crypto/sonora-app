@@ -1,9 +1,11 @@
 package com.nikhil.sonora.ui.browse
 
 import androidx.annotation.StringRes
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -19,13 +21,19 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -36,6 +44,7 @@ import com.nikhil.sonora.domain.ArtistSummary
 import com.nikhil.sonora.domain.FolderSummary
 import com.nikhil.sonora.ui.components.AlbumArt
 import com.nikhil.sonora.ui.components.CenteredMessage
+import com.nikhil.sonora.ui.components.ScreenTitle
 import com.nikhil.sonora.ui.components.albumCountText
 import com.nikhil.sonora.ui.components.songCountText
 
@@ -65,6 +74,10 @@ fun LibraryModeChips(
                 selected = mode == selected,
                 onClick = { onSelect(mode) },
                 label = { Text(stringResource(mode.label)) },
+                colors = FilterChipDefaults.filterChipColors(
+                    selectedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.20f),
+                    selectedLabelColor = MaterialTheme.colorScheme.primary,
+                ),
             )
         }
     }
@@ -72,9 +85,8 @@ fun LibraryModeChips(
 
 @Composable
 private fun ListHeader(title: String, count: String) {
-    Text(
+    ScreenTitle(
         text = title,
-        style = MaterialTheme.typography.headlineMedium,
         modifier = Modifier.padding(start = 16.dp, top = 8.dp, end = 16.dp),
     )
     Text(
@@ -108,29 +120,46 @@ fun AlbumsScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             items(albums, key = { it.key }) { album ->
-                Column(modifier = Modifier.clickable { onOpen(album) }) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(1f)
+                        .clip(RoundedCornerShape(20.dp))
+                        .clickable { onOpen(album) },
+                ) {
                     AlbumArt(
                         albumId = album.albumId,
                         songId = album.artSongId,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .aspectRatio(1f),
+                        modifier = Modifier.fillMaxSize(),
                         requestPx = 320,
+                        shape = RoundedCornerShape(20.dp),
                     )
-                    Text(
-                        text = album.title ?: unknownAlbum,
-                        style = MaterialTheme.typography.bodyLarge,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(top = 6.dp),
-                    )
-                    Text(
-                        text = album.artist ?: if (album.variousArtists) variousArtists else unknownArtist,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    Column(
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .fillMaxWidth()
+                            .background(
+                                Brush.verticalGradient(
+                                    listOf(Color.Transparent, Color.Black.copy(alpha = 0.85f)),
+                                ),
+                            )
+                            .padding(start = 12.dp, top = 28.dp, end = 12.dp, bottom = 10.dp),
+                    ) {
+                        Text(
+                            text = album.title ?: unknownAlbum,
+                            style = MaterialTheme.typography.titleSmall,
+                            color = Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = album.artist ?: if (album.variousArtists) variousArtists else unknownArtist,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color.White.copy(alpha = 0.7f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
         }

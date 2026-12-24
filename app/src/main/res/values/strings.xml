@@ -128,6 +128,9 @@
     <string name="fade_off">Off</string>
     <string name="fade_seconds">%d s</string>
     <string name="fade_note">Each song fades out and the next fades in. Turn it off to keep songs gapless.</string>
+    <string name="now_playing_label">Now playing</string>
+    <string name="skip_back_10">Back 10 seconds</string>
+    <string name="skip_forward_10">Forward 10 seconds</string>
     <string name="effects_note">Phones differ: only the effects your phone supports are shown.</string>
 
     <string name="tab_settings">Settings</string>
