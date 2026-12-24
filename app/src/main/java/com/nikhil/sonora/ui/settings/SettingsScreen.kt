@@ -40,6 +40,7 @@ import com.nikhil.sonora.domain.MusicFilter
 import com.nikhil.sonora.domain.ThemeMode
 import com.nikhil.sonora.domain.isFolderVisible
 import com.nikhil.sonora.ui.components.CenteredMessage
+import com.nikhil.sonora.ui.components.ScreenTitle
 import com.nikhil.sonora.ui.components.songCountText
 
 @StringRes
@@ -75,9 +76,8 @@ fun SettingsScreen(
             .fillMaxSize()
             .verticalScroll(rememberScrollState()),
     ) {
-        Text(
+        ScreenTitle(
             text = stringResource(R.string.settings_title),
-            style = MaterialTheme.typography.headlineMedium,
             modifier = Modifier.padding(start = 16.dp, top = 16.dp, end = 16.dp),
         )
 

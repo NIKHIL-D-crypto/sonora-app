@@ -2,6 +2,7 @@ package com.nikhil.sonora.ui.playlists
 
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -10,6 +11,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -30,6 +33,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -38,8 +42,10 @@ import com.nikhil.sonora.R
 import com.nikhil.sonora.domain.PlaylistSummary
 import com.nikhil.sonora.domain.Song
 import com.nikhil.sonora.ui.components.CenteredMessage
+import com.nikhil.sonora.ui.components.ScreenTitle
 import com.nikhil.sonora.ui.components.SongRow
 import com.nikhil.sonora.ui.components.songCountText
+import com.nikhil.sonora.ui.theme.accentBrush
 
 /** Built-in lists made from your listening history. They cannot be edited. */
 enum class SmartList(@StringRes val title: Int, @DrawableRes val icon: Int) {
@@ -63,9 +69,8 @@ fun PlaylistsScreen(
     var showCreate by rememberSaveable { mutableStateOf(false) }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        Text(
+        ScreenTitle(
             text = stringResource(R.string.playlists_title),
-            style = MaterialTheme.typography.headlineMedium,
             modifier = Modifier.padding(start = 16.dp, top = 16.dp, end = 16.dp),
         )
         Button(
@@ -97,12 +102,7 @@ fun PlaylistsScreen(
                     items(playlists, key = { it.id }) { playlist ->
                         ListItem(
                             modifier = Modifier.clickable { onOpen(playlist.id) },
-                            leadingContent = {
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_queue_music),
-                                    contentDescription = null,
-                                )
-                            },
+                            leadingContent = { IconTile(R.drawable.ic_queue_music) },
                             headlineContent = {
                                 Text(
                                     text = playlist.name,
@@ -132,6 +132,24 @@ fun PlaylistsScreen(
     }
 }
 
+/** A rounded tile in the accent gradient with an icon on it, used for playlist rows. */
+@Composable
+private fun IconTile(@DrawableRes icon: Int) {
+    Box(
+        modifier = Modifier
+            .size(48.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(accentBrush()),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            painter = painterResource(icon),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onPrimary,
+        )
+    }
+}
+
 @Composable
 private fun SmartListRow(
     smart: SmartList,
@@ -140,12 +158,7 @@ private fun SmartListRow(
 ) {
     ListItem(
         modifier = Modifier.clickable { onOpen(smart) },
-        leadingContent = {
-            Icon(
-                painter = painterResource(smart.icon),
-                contentDescription = null,
-            )
-        },
+        leadingContent = { IconTile(smart.icon) },
         headlineContent = { Text(stringResource(smart.title)) },
         supportingContent = { Text(songCountText(count)) },
     )

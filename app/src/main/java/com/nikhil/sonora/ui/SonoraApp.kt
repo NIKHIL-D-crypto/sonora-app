@@ -12,24 +12,32 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
+import androidx.compose.animation.Crossfade
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -37,9 +45,11 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -47,9 +57,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -78,7 +90,10 @@ import com.nikhil.sonora.ui.browse.LibraryMode
 import com.nikhil.sonora.ui.browse.LibraryModeChips
 import com.nikhil.sonora.ui.components.AlbumArt
 import com.nikhil.sonora.ui.components.CenteredMessage
+import com.nikhil.sonora.ui.components.LocalNowPlaying
+import com.nikhil.sonora.ui.components.NowPlayingInfo
 import com.nikhil.sonora.ui.components.albumCountText
+import com.nikhil.sonora.ui.equalizer.EqualizerScreen
 import com.nikhil.sonora.ui.library.LibraryScreen
 import com.nikhil.sonora.ui.library.LibraryUiState
 import com.nikhil.sonora.ui.library.LibraryViewModel
@@ -91,6 +106,9 @@ import com.nikhil.sonora.ui.playlists.SmartList
 import com.nikhil.sonora.ui.settings.FolderSettingsScreen
 import com.nikhil.sonora.ui.settings.SettingsScreen
 import com.nikhil.sonora.ui.queue.QueueScreen
+import com.nikhil.sonora.ui.theme.accentBrush
+import com.nikhil.sonora.ui.theme.glow
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private enum class Tab(@StringRes val label: Int, @DrawableRes val icon: Int) {
@@ -129,11 +147,14 @@ fun SonoraApp(
     val scannedSongs by libraryViewModel.scannedSongs.collectAsStateWithLifecycle()
     val playerState by playerViewModel.uiState.collectAsStateWithLifecycle()
     val queue by playerViewModel.queue.collectAsStateWithLifecycle()
+    val audioEffects by playerViewModel.audioEffects.collectAsStateWithLifecycle()
+
     var hasPermission by remember { mutableStateOf(hasAudioPermission(context)) }
     var permissionDenied by remember { mutableStateOf(false) }
     var askedForNotifications by rememberSaveable { mutableStateOf(false) }
     var showNowPlaying by rememberSaveable { mutableStateOf(false) }
     var showQueue by rememberSaveable { mutableStateOf(false) }
+    var showEqualizer by rememberSaveable { mutableStateOf(false) }
     var tabIndex by rememberSaveable { mutableIntStateOf(0) }
     var libraryModeIndex by rememberSaveable { mutableIntStateOf(0) }
 
@@ -180,6 +201,9 @@ fun SonoraApp(
     BackHandler(enabled = showNowPlaying && showQueue) {
         showQueue = false
     }
+    BackHandler(enabled = showNowPlaying && showEqualizer) {
+        showEqualizer = false
+    }
     BackHandler(enabled = !showNowPlaying && tab == Tab.SETTINGS && showFolderSettings) {
         showFolderSettings = false
     }
@@ -220,6 +244,10 @@ fun SonoraApp(
         playerViewModel.restoreSession(ready.songs)
     }
 
+    val nowPlayingInfo = NowPlayingInfo(
+        songId = if (playerState.hasMedia) playerState.mediaId.toLongOrNull() else null,
+        isPlaying = playerState.isPlaying,
+    )
     val unknownArtist = stringResource(R.string.unknown_artist)
     val unknownAlbum = stringResource(R.string.unknown_album)
     val variousArtists = stringResource(R.string.various_artists)
@@ -233,6 +261,13 @@ fun SonoraApp(
             onMove = playerViewModel::moveInQueue,
             onRemove = playerViewModel::removeFromQueue,
         )
+    } else if (showNowPlaying && showEqualizer && playerState.hasMedia) {
+        EqualizerScreen(
+            state = audioEffects,
+            onBack = { showEqualizer = false },
+            onPreview = playerViewModel::previewAudioSettings,
+            onCommit = playerViewModel::commitAudioSettings,
+        )
     } else if (showNowPlaying && playerState.hasMedia) {
         val playingSongId = playerState.mediaId.toLongOrNull()
         NowPlayingScreen(
@@ -245,10 +280,16 @@ fun SonoraApp(
             onClose = {
                 showNowPlaying = false
                 showQueue = false
+                showEqualizer = false
             },
             onOpenQueue = { showQueue = true },
+            onOpenEqualizer = {
+                showEqualizer = true
+                playerViewModel.loadAudioEffects()
+            },
         )
     } else {
+        CompositionLocalProvider(LocalNowPlaying provides nowPlayingInfo) {
         Scaffold(
             snackbarHost = { SnackbarHost(snackbarHostState) },
             bottomBar = {
@@ -258,11 +299,23 @@ fun SonoraApp(
                             MiniPlayer(
                                 state = playerState,
                                 unknownArtist = unknownArtist,
+                                positionProvider = playerViewModel::currentPositionMs,
                                 onToggle = playerViewModel::togglePlayPause,
                                 onOpen = { showNowPlaying = true },
                             )
                         }
-                        NavigationBar {
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        val navItemColors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = MaterialTheme.colorScheme.primary,
+                            selectedTextColor = MaterialTheme.colorScheme.primary,
+                            indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
+                            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        NavigationBar(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                            tonalElevation = 0.dp,
+                        ) {
                             Tab.entries.forEach { entry ->
                                 NavigationBarItem(
                                     selected = entry == tab,
@@ -283,6 +336,7 @@ fun SonoraApp(
                                         )
                                     },
                                     label = { Text(stringResource(entry.label)) },
+                                    colors = navItemColors,
                                 )
                             }
                         }
@@ -308,7 +362,8 @@ fun SonoraApp(
                         },
                     )
                 } else {
-                    when (tab) {
+                    Crossfade(targetState = tab, label = "tab") { currentTab ->
+                    when (currentTab) {
                         Tab.LIBRARY -> LibraryStateContent(
                             state = libraryState,
                             onRetry = libraryViewModel::refresh,
@@ -612,8 +667,10 @@ fun SonoraApp(
                             }
                         }
                     }
+                    }
                 }
             }
+        }
         }
     }
 
@@ -693,50 +750,93 @@ private fun LibraryStateContent(
 private fun MiniPlayer(
     state: PlayerUiState,
     unknownArtist: String,
+    positionProvider: () -> Long,
     onToggle: () -> Unit,
     onOpen: () -> Unit,
 ) {
+    var positionMs by remember { mutableLongStateOf(0L) }
+    val playing = state.isPlaying
+    LaunchedEffect(state.mediaId, playing) {
+        positionMs = positionProvider()
+        while (playing) {
+            delay(500)
+            positionMs = positionProvider()
+        }
+    }
+    val fraction = if (state.durationMs > 0L) {
+        (positionMs.toFloat() / state.durationMs).coerceIn(0f, 1f)
+    } else {
+        0f
+    }
+    val accent = MaterialTheme.colorScheme.primary
+
     Surface(
-        modifier = Modifier.fillMaxWidth(),
-        tonalElevation = 3.dp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        shape = RoundedCornerShape(22.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable(onClick = onOpen)
-                .padding(start = 16.dp, top = 8.dp, end = 8.dp, bottom = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            AlbumArt(
-                albumId = state.albumId,
-                songId = state.mediaId.toLongOrNull() ?: 0L,
-                modifier = Modifier.size(44.dp),
-                requestPx = 160,
-            )
-            Spacer(modifier = Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = state.title,
-                    style = MaterialTheme.typography.bodyLarge,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+        Column {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onOpen)
+                    .padding(start = 10.dp, top = 8.dp, end = 10.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                AlbumArt(
+                    albumId = state.albumId,
+                    songId = state.mediaId.toLongOrNull() ?: 0L,
+                    modifier = Modifier.size(46.dp),
+                    requestPx = 160,
+                    shape = RoundedCornerShape(12.dp),
                 )
-                Text(
-                    text = state.artist ?: unknownArtist,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Spacer(modifier = Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = state.title,
+                        style = MaterialTheme.typography.titleSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = state.artist ?: unknownArtist,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .size(42.dp)
+                        .glow(accent, radius = 34.dp, alpha = 0.40f)
+                        .clip(CircleShape)
+                        .background(accentBrush())
+                        .clickable(role = Role.Button, onClick = onToggle),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        painter = painterResource(
+                            if (state.isPlaying) R.drawable.ic_pause else R.drawable.ic_play,
+                        ),
+                        contentDescription = stringResource(
+                            if (state.isPlaying) R.string.pause else R.string.play,
+                        ),
+                        tint = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.size(24.dp),
+                    )
+                }
             }
-            IconButton(onClick = onToggle) {
-                Icon(
-                    painter = painterResource(
-                        if (state.isPlaying) R.drawable.ic_pause else R.drawable.ic_play,
-                    ),
-                    contentDescription = stringResource(
-                        if (state.isPlaying) R.string.pause else R.string.play,
-                    ),
+            // A thin progress line along the bottom edge.
+            Box(modifier = Modifier.fillMaxWidth().height(2.dp)) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .fillMaxWidth(fraction)
+                        .background(accentBrush()),
                 )
             }
         }
