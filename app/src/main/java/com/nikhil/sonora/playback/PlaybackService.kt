@@ -238,23 +238,23 @@ class PlaybackService : MediaSessionService() {
             .setCustomIconResId(R.drawable.ic_replay_10)
             .setDisplayName(getString(R.string.skip_back_10))
             .setPlayerCommand(Player.COMMAND_SEEK_BACK)
-            .setSlots(intArrayOf(CommandButton.SLOT_BACK))
+            .setSlots(CommandButton.SLOT_BACK)
             .build(),
         CommandButton.Builder(CommandButton.ICON_UNDEFINED)
             .setCustomIconResId(R.drawable.ic_forward_10)
             .setDisplayName(getString(R.string.skip_forward_10))
             .setPlayerCommand(Player.COMMAND_SEEK_FORWARD)
-            .setSlots(intArrayOf(CommandButton.SLOT_FORWARD))
+            .setSlots(CommandButton.SLOT_FORWARD)
             .build(),
         CommandButton.Builder(CommandButton.ICON_PREVIOUS)
             .setDisplayName(getString(R.string.previous))
             .setPlayerCommand(Player.COMMAND_SEEK_TO_PREVIOUS)
-            .setSlots(intArrayOf(CommandButton.SLOT_OVERFLOW))
+            .setSlots(CommandButton.SLOT_OVERFLOW)
             .build(),
         CommandButton.Builder(CommandButton.ICON_NEXT)
             .setDisplayName(getString(R.string.next))
             .setPlayerCommand(Player.COMMAND_SEEK_TO_NEXT)
-            .setSlots(intArrayOf(CommandButton.SLOT_OVERFLOW))
+            .setSlots(CommandButton.SLOT_OVERFLOW)
             .build(),
     )
 
