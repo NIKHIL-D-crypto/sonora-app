@@ -1,5 +1,9 @@
 package com.nikhil.sonora.ui.theme
 
+import com.nikhil.sonora.R
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.graphics.SolidColor
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -20,108 +24,69 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-// Sonora's own colors: pure black, with a violet-to-pink glow as the accent.
-private val Violet = Color(0xFFA78BFF)
-private val Pink = Color(0xFFFF7AC3)
+// Graphite like hi-fi equipment, with one amber dial lamp. Surfaces stay neutral so cover art carries the color.
+private fun scheme(dark: Boolean): ColorScheme {
+    fun c(d: Long, l: Long) = Color(if (dark) d else l)
+    val bg = c(0xFF000000, 0xFFFAFAF9)
+    val text = c(0xFFEDEDEB, 0xFF1A1A19)
+    val muted = c(0xFFA1A19D, 0xFF5E5E5A)
+    val raised = c(0xFF202022, 0xFFE8E8E5)
+    val amber = c(0xFFF2AD42, 0xFF8A5200)
+    val onAmber = c(0xFF211400, 0xFFFFFFFF)
+    return (if (dark) darkColorScheme() else lightColorScheme()).copy(
+        primary = amber, onPrimary = onAmber, primaryContainer = raised, onPrimaryContainer = text,
+        secondary = muted, onSecondary = bg, secondaryContainer = raised, onSecondaryContainer = text,
+        tertiary = amber, onTertiary = onAmber, tertiaryContainer = raised, onTertiaryContainer = text,
+        background = bg, onBackground = text, surface = bg, onSurface = text,
+        surfaceVariant = raised, onSurfaceVariant = muted, surfaceTint = muted,
+        outline = c(0xFF4A4A4C, 0xFFB5B5B1), outlineVariant = c(0xFF242426, 0xFFE2E2DF),
+        surfaceContainerLowest = bg,
+        surfaceContainerLow = c(0xFF0C0C0D, 0xFFF4F4F2),
+        surfaceContainer = c(0xFF131314, 0xFFF0F0EE),
+        surfaceContainerHigh = c(0xFF1A1A1C, 0xFFEBEBE8),
+        surfaceContainerHighest = raised,
+    )
+}
 
-private val DarkColors = darkColorScheme(
-    primary = Violet,
-    onPrimary = Color(0xFF1A0A52),
-    primaryContainer = Color(0xFF2E1F6B),
-    onPrimaryContainer = Color(0xFFE3DBFF),
-    secondary = Color(0xFF9FB0FF),
-    onSecondary = Color(0xFF0E1A55),
-    secondaryContainer = Color(0xFF232A57),
-    onSecondaryContainer = Color(0xFFDDE2FF),
-    tertiary = Pink,
-    onTertiary = Color(0xFF45002A),
-    tertiaryContainer = Color(0xFF5A1F45),
-    onTertiaryContainer = Color(0xFFFFD8EC),
-    background = Color.Black,
-    onBackground = Color(0xFFECEAF4),
-    surface = Color.Black,
-    onSurface = Color(0xFFECEAF4),
-    surfaceVariant = Color(0xFF23232C),
-    onSurfaceVariant = Color(0xFFA9A7BA),
-    outline = Color(0xFF5B5A6B),
-    outlineVariant = Color(0xFF2B2A36),
-    surfaceContainerLowest = Color.Black,
-    surfaceContainerLow = Color(0xFF0B0B0E),
-    surfaceContainer = Color(0xFF121217),
-    surfaceContainerHigh = Color(0xFF1A1A21),
-    surfaceContainerHighest = Color(0xFF23232C),
+private val DarkColors = scheme(dark = true)
+private val LightColors = scheme(dark = false)
+
+/** Dynamic dark themes stay pure black, so OLED pixels switch off during long offline listening. */
+private fun ColorScheme.asAmoled(): ColorScheme = copy(background = Color.Black, surface = Color.Black)
+
+// Bundled with the app, so it needs no network.
+private val Barlow = FontFamily(
+    Font(R.font.barlow_regular),
+    Font(R.font.barlow_medium, FontWeight.Medium),
+    Font(R.font.barlow_semibold, FontWeight.SemiBold),
 )
 
-private val LightColors = lightColorScheme(
-    primary = Color(0xFF5B3FD9),
-    onPrimary = Color.White,
-    primaryContainer = Color(0xFFE6DEFF),
-    onPrimaryContainer = Color(0xFF1B0B5C),
-    tertiary = Color(0xFFC21E7E),
-    background = Color(0xFFFBF9FF),
-    surface = Color(0xFFFBF9FF),
-)
-
-/** Dark themes are always pure black, so the screen can switch pixels off (OLED) and the glow stands out. */
-private fun ColorScheme.asAmoled(): ColorScheme = copy(
-    background = Color.Black,
-    surface = Color.Black,
-    surfaceContainerLowest = Color.Black,
-    surfaceContainerLow = Color(0xFF0B0B0E),
-    surfaceContainer = Color(0xFF121217),
-    surfaceContainerHigh = Color(0xFF1A1A21),
-    surfaceContainerHighest = Color(0xFF23232C),
-)
-
-private val SonoraTypography = Typography(
-    headlineLarge = TextStyle(
-        fontWeight = FontWeight.Bold,
-        fontSize = 32.sp,
-        lineHeight = 38.sp,
-        letterSpacing = (-0.5).sp,
-    ),
-    headlineMedium = TextStyle(
-        fontWeight = FontWeight.Bold,
-        fontSize = 28.sp,
-        lineHeight = 34.sp,
-        letterSpacing = (-0.3).sp,
-    ),
-    headlineSmall = TextStyle(
-        fontWeight = FontWeight.Bold,
-        fontSize = 24.sp,
-        lineHeight = 30.sp,
-        letterSpacing = (-0.2).sp,
-    ),
-    titleLarge = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 20.sp, lineHeight = 26.sp),
-    titleMedium = TextStyle(
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 16.sp,
-        lineHeight = 22.sp,
-        letterSpacing = 0.1.sp,
-    ),
-    titleSmall = TextStyle(
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 14.sp,
-        lineHeight = 20.sp,
-        letterSpacing = 0.2.sp,
-    ),
-    labelLarge = TextStyle(fontWeight = FontWeight.Medium, fontSize = 14.sp, lineHeight = 20.sp),
-    labelMedium = TextStyle(fontWeight = FontWeight.Medium, fontSize = 12.sp, lineHeight = 16.sp),
-)
+private val SonoraTypography = Typography().run {
+    fun TextStyle.own(weight: FontWeight = FontWeight.Normal) =
+        copy(fontFamily = Barlow, fontWeight = weight, letterSpacing = 0.sp, fontFeatureSettings = "tnum")
+    val medium = FontWeight.Medium
+    val strong = FontWeight.SemiBold
+    copy(
+        displayLarge = displayLarge.own(), displayMedium = displayMedium.own(), displaySmall = displaySmall.own(),
+        headlineLarge = headlineLarge.own(strong), headlineMedium = headlineMedium.own(strong),
+        headlineSmall = headlineSmall.own(strong),
+        titleLarge = titleLarge.own(strong), titleMedium = titleMedium.own(medium), titleSmall = titleSmall.own(medium),
+        bodyLarge = bodyLarge.own(), bodyMedium = bodyMedium.own(), bodySmall = bodySmall.own().copy(fontSize = 13.sp),
+        labelLarge = labelLarge.own(medium), labelMedium = labelMedium.own(medium), labelSmall = labelSmall.own(medium),
+    )
+}
 
 private val SonoraShapes = Shapes(
-    extraSmall = RoundedCornerShape(6.dp),
-    small = RoundedCornerShape(10.dp),
-    medium = RoundedCornerShape(16.dp),
-    large = RoundedCornerShape(22.dp),
-    extraLarge = RoundedCornerShape(30.dp),
+    extraSmall = RoundedCornerShape(4.dp),
+    small = RoundedCornerShape(6.dp),
+    medium = RoundedCornerShape(10.dp),
+    large = RoundedCornerShape(14.dp),
+    extraLarge = RoundedCornerShape(20.dp),
 )
 
-/** The glowing violet-to-pink gradient used for the play button, titles and highlights. */
+/** A single flat accent color. */
 @Composable
-fun accentBrush(): Brush = Brush.linearGradient(
-    listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.tertiary),
-)
+fun accentBrush(): Brush = SolidColor(MaterialTheme.colorScheme.primary)
 
 @Composable
 fun SonoraTheme(

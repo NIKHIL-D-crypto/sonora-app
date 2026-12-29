@@ -120,46 +120,27 @@ fun AlbumsScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             items(albums, key = { it.key }) { album ->
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(1f)
-                        .clip(RoundedCornerShape(20.dp))
-                        .clickable { onOpen(album) },
-                ) {
+                Column(Modifier.clickable { onOpen(album) }) {
                     AlbumArt(
                         albumId = album.albumId,
                         songId = album.artSongId,
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier.fillMaxWidth().aspectRatio(1f),
                         requestPx = 320,
-                        shape = RoundedCornerShape(20.dp),
                     )
-                    Column(
-                        modifier = Modifier
-                            .align(Alignment.BottomStart)
-                            .fillMaxWidth()
-                            .background(
-                                Brush.verticalGradient(
-                                    listOf(Color.Transparent, Color.Black.copy(alpha = 0.85f)),
-                                ),
-                            )
-                            .padding(start = 12.dp, top = 28.dp, end = 12.dp, bottom = 10.dp),
-                    ) {
-                        Text(
-                            text = album.title ?: unknownAlbum,
-                            style = MaterialTheme.typography.titleSmall,
-                            color = Color.White,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            text = album.artist ?: if (album.variousArtists) variousArtists else unknownArtist,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Color.White.copy(alpha = 0.7f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
+                    Text(
+                        text = album.title ?: unknownAlbum,
+                        style = MaterialTheme.typography.titleSmall,
+                        modifier = Modifier.padding(top = 8.dp),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = album.artist ?: if (album.variousArtists) variousArtists else unknownArtist,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
         }
