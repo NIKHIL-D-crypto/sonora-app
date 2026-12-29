@@ -1,5 +1,6 @@
 package com.nikhil.sonora.ui
 
+import androidx.compose.ui.graphics.Color
 import android.Manifest
 import android.content.Context
 import android.content.Intent
@@ -107,7 +108,6 @@ import com.nikhil.sonora.ui.settings.FolderSettingsScreen
 import com.nikhil.sonora.ui.settings.SettingsScreen
 import com.nikhil.sonora.ui.queue.QueueScreen
 import com.nikhil.sonora.ui.theme.accentBrush
-import com.nikhil.sonora.ui.theme.glow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -301,6 +301,7 @@ fun SonoraApp(
                                 unknownArtist = unknownArtist,
                                 positionProvider = playerViewModel::currentPositionMs,
                                 onToggle = playerViewModel::togglePlayPause,
+                                onNext = playerViewModel::skipToNext,
                                 onOpen = { showNowPlaying = true },
                             )
                         }
@@ -308,7 +309,7 @@ fun SonoraApp(
                         val navItemColors = NavigationBarItemDefaults.colors(
                             selectedIconColor = MaterialTheme.colorScheme.primary,
                             selectedTextColor = MaterialTheme.colorScheme.primary,
-                            indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
+                            indicatorColor = Color.Transparent,
                             unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
                             unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -753,6 +754,7 @@ private fun MiniPlayer(
     positionProvider: () -> Long,
     onToggle: () -> Unit,
     onOpen: () -> Unit,
+    onNext: () -> Unit,
 ) {
     var positionMs by remember { mutableLongStateOf(0L) }
     val playing = state.isPlaying
@@ -770,74 +772,45 @@ private fun MiniPlayer(
     }
     val accent = MaterialTheme.colorScheme.primary
 
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 10.dp, vertical = 6.dp),
-        shape = RoundedCornerShape(22.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-    ) {
+    Surface(modifier = Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.surfaceContainer) {
         Column {
+            Box(Modifier.fillMaxWidth().height(2.dp).background(MaterialTheme.colorScheme.outlineVariant)) {
+                Box(Modifier.fillMaxHeight().fillMaxWidth(fraction).background(accent))
+            }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable(onClick = onOpen)
-                    .padding(start = 10.dp, top = 8.dp, end = 10.dp, bottom = 8.dp),
+                    .padding(start = 16.dp, top = 8.dp, end = 4.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 AlbumArt(
                     albumId = state.albumId,
                     songId = state.mediaId.toLongOrNull() ?: 0L,
-                    modifier = Modifier.size(46.dp),
+                    modifier = Modifier.size(44.dp),
                     requestPx = 160,
-                    shape = RoundedCornerShape(12.dp),
                 )
-                Spacer(modifier = Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(state.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
-                        text = state.title,
-                        style = MaterialTheme.typography.titleSmall,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = state.artist ?: unknownArtist,
+                        state.artist ?: unknownArtist,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                Box(
-                    modifier = Modifier
-                        .size(42.dp)
-                        .glow(accent, radius = 34.dp, alpha = 0.40f)
-                        .clip(CircleShape)
-                        .background(accentBrush())
-                        .clickable(role = Role.Button, onClick = onToggle),
-                    contentAlignment = Alignment.Center,
-                ) {
+                IconButton(onClick = onToggle) {
                     Icon(
-                        painter = painterResource(
-                            if (state.isPlaying) R.drawable.ic_pause else R.drawable.ic_play,
-                        ),
-                        contentDescription = stringResource(
-                            if (state.isPlaying) R.string.pause else R.string.play,
-                        ),
-                        tint = MaterialTheme.colorScheme.onPrimary,
-                        modifier = Modifier.size(24.dp),
+                        painterResource(if (state.isPlaying) R.drawable.ic_pause else R.drawable.ic_play),
+                        stringResource(if (state.isPlaying) R.string.pause else R.string.play),
+                        Modifier.size(28.dp),
                     )
                 }
-            }
-            // A thin progress line along the bottom edge.
-            Box(modifier = Modifier.fillMaxWidth().height(2.dp)) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxHeight()
-                        .fillMaxWidth(fraction)
-                        .background(accentBrush()),
-                )
+                IconButton(onClick = onNext) {
+                    Icon(painterResource(R.drawable.ic_skip_next), stringResource(R.string.next))
+                }
             }
         }
     }

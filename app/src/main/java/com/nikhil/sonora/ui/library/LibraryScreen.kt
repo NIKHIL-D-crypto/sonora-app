@@ -1,5 +1,12 @@
 package com.nikhil.sonora.ui.library
 
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.ui.Alignment
+import androidx.compose.material3.Button
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -104,7 +111,7 @@ fun LibraryScreen(
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 4.dp),
                 singleLine = true,
-                shape = RoundedCornerShape(16.dp),
+                shape = MaterialTheme.shapes.medium,
                 colors = TextFieldDefaults.colors(
                     focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                     unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -127,7 +134,21 @@ fun LibraryScreen(
                 keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
             )
 
-            Box(modifier = Modifier.padding(horizontal = 8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+            Button(
+                onClick = { onSongClick(shown.shuffled(), 0) },
+                enabled = shown.isNotEmpty(),
+                shape = MaterialTheme.shapes.small,
+            ) {
+                Icon(painterResource(R.drawable.ic_shuffle), null, Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(stringResource(R.string.shuffle))
+            }
+            Box {
                 TextButton(onClick = { menuOpen = true }) {
                     Text(
                         text = stringResource(
@@ -152,6 +173,7 @@ fun LibraryScreen(
                 }
             }
 
+            }
             if (shown.isEmpty()) {
                 CenteredMessage(
                     title = stringResource(R.string.no_matches_title),
