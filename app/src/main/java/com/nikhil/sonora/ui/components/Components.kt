@@ -1,5 +1,7 @@
 package com.nikhil.sonora.ui.components
 
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -60,7 +62,7 @@ val LocalNowPlaying = compositionLocalOf { NowPlayingInfo(songId = null, isPlayi
 fun ScreenTitle(text: String, modifier: Modifier = Modifier) {
     Text(
         text = text,
-        style = MaterialTheme.typography.headlineLarge.copy(brush = accentBrush()),
+        style = MaterialTheme.typography.headlineLarge,
         modifier = modifier,
     )
 }
@@ -175,13 +177,13 @@ fun SongRow(
                         albumId = song.albumId,
                         songId = song.id,
                         modifier = Modifier.fillMaxSize(),
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(4.dp),
                     )
                     if (isCurrent) {
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .clip(RoundedCornerShape(12.dp))
+                                .clip(RoundedCornerShape(4.dp))
                                 .background(Color.Black.copy(alpha = 0.55f)),
                             contentAlignment = Alignment.Center,
                         ) {
@@ -206,11 +208,7 @@ fun SongRow(
         },
         supportingContent = {
             Text(
-                text = listOfNotNull(
-                    detail,
-                    song.artist ?: unknownArtist,
-                    formatDuration(song.durationMs),
-                ).joinToString(" · "),
+                text = listOfNotNull(detail, song.artist ?: unknownArtist).joinToString(", "),
                 style = MaterialTheme.typography.bodySmall,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -218,68 +216,35 @@ fun SongRow(
         },
         trailingContent = {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onToggleFavorite) {
+                if (isFavorite) {
                     Icon(
-                        painter = painterResource(
-                            if (isFavorite) R.drawable.ic_favorite else R.drawable.ic_favorite_border,
-                        ),
-                        contentDescription = stringResource(
-                            if (isFavorite) R.string.favorite_remove else R.string.favorite_add,
-                        ),
-                        tint = if (isFavorite) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                        painterResource(R.drawable.ic_favorite),
+                        stringResource(R.string.tab_favorites),
+                        Modifier.size(14.dp),
+                        accent,
                     )
+                    Spacer(Modifier.width(8.dp))
                 }
-                if (onPlayNext != null || onAddToQueue != null ||
-                    onAddToPlaylist != null || onRemoveFromPlaylist != null
-                ) {
-                    Box {
-                        IconButton(onClick = { menuOpen = true }) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_more_vert),
-                                contentDescription = stringResource(R.string.more_options),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                Text(formatDuration(song.durationMs), style = MaterialTheme.typography.bodySmall)
+                Box {
+                    IconButton(onClick = { menuOpen = true }) {
+                        Icon(painterResource(R.drawable.ic_more_vert), stringResource(R.string.more_options))
+                    }
+                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        listOfNotNull(
+                            (if (isFavorite) R.string.favorite_remove else R.string.favorite_add) to onToggleFavorite,
+                            onPlayNext?.let { R.string.play_next to it },
+                            onAddToQueue?.let { R.string.add_to_queue to it },
+                            onAddToPlaylist?.let { R.string.add_to_playlist to it },
+                            onRemoveFromPlaylist?.let { R.string.remove_from_playlist to it },
+                        ).forEach { (label, action) ->
+                            DropdownMenuItem(
+                                text = { Text(stringResource(label)) },
+                                onClick = {
+                                    menuOpen = false
+                                    action()
+                                },
                             )
-                        }
-                        DropdownMenu(
-                            expanded = menuOpen,
-                            onDismissRequest = { menuOpen = false },
-                        ) {
-                            if (onPlayNext != null) {
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.play_next)) },
-                                    onClick = {
-                                        menuOpen = false
-                                        onPlayNext()
-                                    },
-                                )
-                            }
-                            if (onAddToQueue != null) {
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.add_to_queue)) },
-                                    onClick = {
-                                        menuOpen = false
-                                        onAddToQueue()
-                                    },
-                                )
-                            }
-                            if (onAddToPlaylist != null) {
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.add_to_playlist)) },
-                                    onClick = {
-                                        menuOpen = false
-                                        onAddToPlaylist()
-                                    },
-                                )
-                            }
-                            if (onRemoveFromPlaylist != null) {
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.remove_from_playlist)) },
-                                    onClick = {
-                                        menuOpen = false
-                                        onRemoveFromPlaylist()
-                                    },
-                                )
-                            }
                         }
                     }
                 }

@@ -26,7 +26,6 @@ import com.nikhil.sonora.R
 import com.nikhil.sonora.data.art.ArtKey
 import com.nikhil.sonora.data.art.ArtLoader
 import com.nikhil.sonora.domain.artBucketPx
-import com.nikhil.sonora.domain.vibrantColorOf
 
 /**
  * The cover picture of a song as a bitmap, or null while it loads or if there is none.
@@ -44,35 +43,6 @@ fun rememberAlbumArtBitmap(albumId: Long, songId: Long, requestPx: Int): Bitmap?
     return bitmap
 }
 
-/** The most vivid colour of a cover, or null for a missing or grey picture. */
-@Composable
-fun rememberGlowColor(bitmap: Bitmap?): Color? =
-    remember(bitmap) {
-        if (bitmap == null) {
-            null
-        } else {
-            try {
-                val software = if (bitmap.config == Bitmap.Config.HARDWARE) {
-                    bitmap.copy(Bitmap.Config.ARGB_8888, false)
-                } else {
-                    bitmap
-                }
-                if (software == null) {
-                    null
-                } else {
-                    val small = Bitmap.createScaledBitmap(software, GLOW_SAMPLE, GLOW_SAMPLE, true)
-                    val pixels = IntArray(GLOW_SAMPLE * GLOW_SAMPLE)
-                    small.getPixels(pixels, 0, GLOW_SAMPLE, 0, 0, GLOW_SAMPLE, GLOW_SAMPLE)
-                    vibrantColorOf(pixels)?.let { Color(it) }
-                }
-            } catch (e: Exception) {
-                null
-            }
-        }
-    }
-
-private const val GLOW_SAMPLE = 24
-
 /**
  * The cover picture of a song's album, or a music-note placeholder when there is none.
  * Give it a size through [modifier]. [requestPx] is roughly how many pixels wide the
@@ -84,7 +54,7 @@ fun AlbumArt(
     songId: Long,
     modifier: Modifier = Modifier,
     requestPx: Int = 192,
-    shape: Shape = RoundedCornerShape(12.dp),
+    shape: Shape = RoundedCornerShape(4.dp),
 ) {
     val picture = rememberAlbumArtBitmap(albumId, songId, requestPx)
 

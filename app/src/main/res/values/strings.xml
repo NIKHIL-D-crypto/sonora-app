@@ -156,4 +156,5 @@
     <string name="settings_about">About</string>
     <string name="about_version">Sonora version %1$s</string>
     <string name="about_offline">Sonora works fully offline. Nothing ever leaves your phone.</string>
+    <string name="search_count_hint">Search %1$s</string>
 </resources>

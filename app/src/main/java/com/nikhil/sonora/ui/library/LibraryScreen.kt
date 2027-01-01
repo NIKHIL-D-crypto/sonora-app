@@ -1,5 +1,19 @@
 package com.nikhil.sonora.ui.library
 
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.background
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.ui.Alignment
+import androidx.compose.material3.Button
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -55,7 +69,7 @@ private fun SortOrder.labelRes(): Int = when (this) {
  */
 @Composable
 fun LibraryScreen(
-    title: String,
+    title: String?,
     songs: List<Song>,
     controls: SongListControls,
     favoriteIds: Set<Long>,
@@ -83,75 +97,95 @@ fun LibraryScreen(
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        ScreenTitle(
-            text = title,
-            modifier = Modifier.padding(start = 16.dp, top = 16.dp, end = 16.dp),
-        )
-        Text(
-            text = countText,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-        )
-
+        // On the Library tab the mode tabs above are the title.
+        if (title != null) {
+            ScreenTitle(title, Modifier.padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 8.dp))
+        }
         if (songs.isEmpty()) {
             CenteredMessage(title = emptyTitle, body = emptyBody)
         } else {
-            TextField(
+            val muted = MaterialTheme.colorScheme.onSurfaceVariant
+            BasicTextField(
                 value = query,
                 onValueChange = { controls.query = it },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
                 singleLine = true,
-                shape = RoundedCornerShape(16.dp),
-                colors = TextFieldDefaults.colors(
-                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    focusedIndicatorColor = Color.Transparent,
-                    unfocusedIndicatorColor = Color.Transparent,
-                    disabledIndicatorColor = Color.Transparent,
-                ),
-                placeholder = { Text(stringResource(R.string.search_hint)) },
-                trailingIcon = {
-                    if (query.isNotEmpty()) {
-                        IconButton(onClick = { controls.query = "" }) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_close),
-                                contentDescription = stringResource(R.string.clear_search),
-                            )
+                textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
+                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
+                decorationBox = { field ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape)
+                            .padding(start = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(painterResource(R.drawable.ic_search), null, Modifier.size(20.dp), muted)
+                        Spacer(Modifier.width(12.dp))
+                        Box(Modifier.weight(1f)) {
+                            if (query.isEmpty()) {
+                                Text(
+                                    stringResource(R.string.search_count_hint, songCountText(songs.size)),
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = muted,
+                                    maxLines = 1,
+                                )
+                            }
+                            field()
+                        }
+                        if (query.isNotEmpty()) {
+                            IconButton(onClick = { controls.query = "" }) {
+                                Icon(painterResource(R.drawable.ic_close), stringResource(R.string.clear_search))
+                            }
                         }
                     }
                 },
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
             )
-
-            Box(modifier = Modifier.padding(horizontal = 8.dp)) {
-                TextButton(onClick = { menuOpen = true }) {
-                    Text(
-                        text = stringResource(
-                            R.string.sort_by,
-                            stringResource(sortOrder.labelRes()),
-                        ),
-                    )
-                }
-                DropdownMenu(
-                    expanded = menuOpen,
-                    onDismissRequest = { menuOpen = false },
-                ) {
-                    SortOrder.entries.forEach { order ->
-                        DropdownMenuItem(
-                            text = { Text(stringResource(order.labelRes())) },
-                            onClick = {
-                                controls.sortOrder = order
-                                menuOpen = false
-                            },
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(start = 4.dp, end = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box {
+                    TextButton(
+                        onClick = { menuOpen = true },
+                        colors = ButtonDefaults.textButtonColors(contentColor = muted),
+                    ) {
+                        Icon(
+                            painterResource(R.drawable.ic_sort),
+                            stringResource(R.string.sort_by, ""),
+                            Modifier.size(18.dp),
                         )
+                        Spacer(Modifier.width(8.dp))
+                        Text(stringResource(sortOrder.labelRes()))
+                    }
+                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        SortOrder.entries.forEach { order ->
+                            DropdownMenuItem(
+                                text = { Text(stringResource(order.labelRes())) },
+                                onClick = {
+                                    controls.sortOrder = order
+                                    menuOpen = false
+                                },
+                            )
+                        }
                     }
                 }
+                Text(
+                    text = if (query.isBlank()) "" else countText,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = muted,
+                    textAlign = TextAlign.End,
+                    modifier = Modifier.weight(1f).padding(end = 12.dp),
+                )
+                Button(onClick = { onSongClick(shown.shuffled(), 0) }, enabled = shown.isNotEmpty()) {
+                    Icon(painterResource(R.drawable.ic_shuffle), null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(R.string.shuffle))
+                }
             }
-
             if (shown.isEmpty()) {
                 CenteredMessage(
                     title = stringResource(R.string.no_matches_title),
