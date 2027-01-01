@@ -1,5 +1,12 @@
 package com.nikhil.sonora.ui
 
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.ui.graphics.Color
 import android.Manifest
 import android.content.Context
 import android.content.Intent
@@ -107,15 +114,18 @@ import com.nikhil.sonora.ui.settings.FolderSettingsScreen
 import com.nikhil.sonora.ui.settings.SettingsScreen
 import com.nikhil.sonora.ui.queue.QueueScreen
 import com.nikhil.sonora.ui.theme.accentBrush
-import com.nikhil.sonora.ui.theme.glow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private enum class Tab(@StringRes val label: Int, @DrawableRes val icon: Int) {
-    LIBRARY(R.string.tab_library, R.drawable.ic_music_note),
-    PLAYLISTS(R.string.tab_playlists, R.drawable.ic_queue_music),
-    FAVORITES(R.string.tab_favorites, R.drawable.ic_favorite),
-    SETTINGS(R.string.tab_settings, R.drawable.ic_settings),
+private enum class Tab(
+    @StringRes val label: Int,
+    @DrawableRes val icon: Int,
+    @DrawableRes val selectedIcon: Int,
+) {
+    LIBRARY(R.string.tab_library, R.drawable.ic_nav_home, R.drawable.ic_nav_home_filled),
+    PLAYLISTS(R.string.tab_playlists, R.drawable.ic_nav_playlists, R.drawable.ic_nav_playlists_filled),
+    FAVORITES(R.string.tab_favorites, R.drawable.ic_nav_heart, R.drawable.ic_nav_heart_filled),
+    SETTINGS(R.string.tab_settings, R.drawable.ic_nav_settings, R.drawable.ic_nav_settings_filled),
 }
 
 private val audioPermission: String
@@ -301,44 +311,19 @@ fun SonoraApp(
                                 unknownArtist = unknownArtist,
                                 positionProvider = playerViewModel::currentPositionMs,
                                 onToggle = playerViewModel::togglePlayPause,
+                                onNext = playerViewModel::skipToNext,
                                 onOpen = { showNowPlaying = true },
                             )
                         }
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                        val navItemColors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = MaterialTheme.colorScheme.primary,
-                            selectedTextColor = MaterialTheme.colorScheme.primary,
-                            indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
-                            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        NavigationBar(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-                            tonalElevation = 0.dp,
-                        ) {
-                            Tab.entries.forEach { entry ->
-                                NavigationBarItem(
-                                    selected = entry == tab,
-                                    onClick = {
-                                        // Tapping the current tab again leaves an open list.
-                                        if (entry == tab) {
-                                            openBrowseKey = null
-                                            openPlaylistId = null
-                                            openSmartIndex = -1
-                                            showFolderSettings = false
-                                        }
-                                        tabIndex = entry.ordinal
-                                    },
-                                    icon = {
-                                        Icon(
-                                            painter = painterResource(entry.icon),
-                                            contentDescription = null,
-                                        )
-                                    },
-                                    label = { Text(stringResource(entry.label)) },
-                                    colors = navItemColors,
-                                )
+                        FloatingNavBar(selected = tab) { entry ->
+                            // Tapping the current tab again leaves an open list.
+                            if (entry == tab) {
+                                openBrowseKey = null
+                                openPlaylistId = null
+                                openSmartIndex = -1
+                                showFolderSettings = false
                             }
+                            tabIndex = entry.ordinal
                         }
                     }
                 }
@@ -753,6 +738,7 @@ private fun MiniPlayer(
     positionProvider: () -> Long,
     onToggle: () -> Unit,
     onOpen: () -> Unit,
+    onNext: () -> Unit,
 ) {
     var positionMs by remember { mutableLongStateOf(0L) }
     val playing = state.isPlaying
@@ -771,73 +757,93 @@ private fun MiniPlayer(
     val accent = MaterialTheme.colorScheme.primary
 
     Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 10.dp, vertical = 6.dp),
-        shape = RoundedCornerShape(22.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Column {
+            Box(Modifier.padding(horizontal = 14.dp).fillMaxWidth().height(2.dp).background(MaterialTheme.colorScheme.outlineVariant)) {
+                Box(Modifier.fillMaxHeight().fillMaxWidth(fraction).background(accent))
+            }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable(onClick = onOpen)
-                    .padding(start = 10.dp, top = 8.dp, end = 10.dp, bottom = 8.dp),
+                    .padding(start = 16.dp, top = 8.dp, end = 4.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 AlbumArt(
                     albumId = state.albumId,
                     songId = state.mediaId.toLongOrNull() ?: 0L,
-                    modifier = Modifier.size(46.dp),
+                    modifier = Modifier.size(44.dp),
                     requestPx = 160,
-                    shape = RoundedCornerShape(12.dp),
                 )
-                Spacer(modifier = Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(state.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
-                        text = state.title,
-                        style = MaterialTheme.typography.titleSmall,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = state.artist ?: unknownArtist,
+                        state.artist ?: unknownArtist,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                Box(
-                    modifier = Modifier
-                        .size(42.dp)
-                        .glow(accent, radius = 34.dp, alpha = 0.40f)
-                        .clip(CircleShape)
-                        .background(accentBrush())
-                        .clickable(role = Role.Button, onClick = onToggle),
-                    contentAlignment = Alignment.Center,
-                ) {
+                IconButton(onClick = onToggle) {
                     Icon(
-                        painter = painterResource(
-                            if (state.isPlaying) R.drawable.ic_pause else R.drawable.ic_play,
-                        ),
-                        contentDescription = stringResource(
-                            if (state.isPlaying) R.string.pause else R.string.play,
-                        ),
-                        tint = MaterialTheme.colorScheme.onPrimary,
-                        modifier = Modifier.size(24.dp),
+                        painterResource(if (state.isPlaying) R.drawable.ic_pause else R.drawable.ic_play),
+                        stringResource(if (state.isPlaying) R.string.pause else R.string.play),
+                        Modifier.size(28.dp),
                     )
                 }
+                IconButton(onClick = onNext) {
+                    Icon(painterResource(R.drawable.ic_skip_next), stringResource(R.string.next))
+                }
             }
-            // A thin progress line along the bottom edge.
-            Box(modifier = Modifier.fillMaxWidth().height(2.dp)) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxHeight()
-                        .fillMaxWidth(fraction)
-                        .background(accentBrush()),
-                )
+        }
+    }
+}
+
+/** A floating, icon-only bar like Instagram's. Dark in both themes. */
+@Composable
+private fun FloatingNavBar(selected: Tab, onSelect: (Tab) -> Unit) {
+    Surface(
+        modifier = Modifier
+            .navigationBarsPadding()
+            .padding(horizontal = 24.dp, vertical = 8.dp)
+            .fillMaxWidth(),
+        shape = CircleShape,
+        color = Color(0xFF1C2022),
+        contentColor = Color.White,
+    ) {
+        BoxWithConstraints(Modifier.padding(6.dp).height(52.dp)) {
+            val itemWidth = maxWidth / Tab.entries.size
+            val indicatorX by animateDpAsState(itemWidth * selected.ordinal, tween(250), label = "tab")
+            // The highlight slides to the selected tab.
+            Box(
+                Modifier
+                    .offset(x = indicatorX)
+                    .width(itemWidth)
+                    .fillMaxHeight()
+                    .background(Color.White.copy(alpha = 0.10f), CircleShape),
+            )
+            Row(Modifier.fillMaxSize()) {
+                Tab.entries.forEach { tab ->
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .clip(CircleShape)
+                            .selectable(selected = tab == selected, role = Role.Tab) { onSelect(tab) },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            painterResource(if (tab == selected) tab.selectedIcon else tab.icon),
+                            contentDescription = stringResource(tab.label),
+                            modifier = Modifier.size(26.dp),
+                        )
+                    }
+                }
             }
         }
     }
