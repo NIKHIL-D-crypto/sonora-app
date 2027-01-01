@@ -82,6 +82,7 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
 
     val songControls = SongListControls()
     val favoriteControls = SongListControls()
+    val searchControls = SongListControls()
 
     val favoriteIds: StateFlow<Set<Long>> = favorites.favoriteIds
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
