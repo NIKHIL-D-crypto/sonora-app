@@ -1,5 +1,14 @@
 package com.nikhil.sonora.ui
 
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.ui.graphics.Color
 import android.Manifest
 import android.content.Context
 import android.content.Intent
@@ -87,7 +96,7 @@ import com.nikhil.sonora.ui.browse.AlbumsScreen
 import com.nikhil.sonora.ui.browse.ArtistsScreen
 import com.nikhil.sonora.ui.browse.FoldersScreen
 import com.nikhil.sonora.ui.browse.LibraryMode
-import com.nikhil.sonora.ui.browse.LibraryModeChips
+import com.nikhil.sonora.ui.browse.LibraryModeTabs
 import com.nikhil.sonora.ui.components.AlbumArt
 import com.nikhil.sonora.ui.components.CenteredMessage
 import com.nikhil.sonora.ui.components.LocalNowPlaying
@@ -107,15 +116,19 @@ import com.nikhil.sonora.ui.settings.FolderSettingsScreen
 import com.nikhil.sonora.ui.settings.SettingsScreen
 import com.nikhil.sonora.ui.queue.QueueScreen
 import com.nikhil.sonora.ui.theme.accentBrush
-import com.nikhil.sonora.ui.theme.glow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private enum class Tab(@StringRes val label: Int, @DrawableRes val icon: Int) {
-    LIBRARY(R.string.tab_library, R.drawable.ic_music_note),
-    PLAYLISTS(R.string.tab_playlists, R.drawable.ic_queue_music),
-    FAVORITES(R.string.tab_favorites, R.drawable.ic_favorite),
-    SETTINGS(R.string.tab_settings, R.drawable.ic_settings),
+private enum class Tab(
+    @StringRes val label: Int,
+    @DrawableRes val icon: Int,
+    @DrawableRes val selectedIcon: Int,
+) {
+    LIBRARY(R.string.tab_library, R.drawable.ic_nav_home, R.drawable.ic_nav_home_filled),
+    SEARCH(R.string.tab_search, R.drawable.ic_search, R.drawable.ic_search_filled),
+    PLAYLISTS(R.string.tab_playlists, R.drawable.ic_nav_playlists, R.drawable.ic_nav_playlists_filled),
+    FAVORITES(R.string.tab_favorites, R.drawable.ic_nav_heart, R.drawable.ic_nav_heart_filled),
+    SETTINGS(R.string.tab_settings, R.drawable.ic_nav_settings, R.drawable.ic_nav_settings_filled),
 }
 
 private val audioPermission: String
@@ -203,6 +216,9 @@ fun SonoraApp(
     }
     BackHandler(enabled = showNowPlaying && showEqualizer) {
         showEqualizer = false
+    }
+    BackHandler(enabled = !showNowPlaying && (tab == Tab.SEARCH || tab == Tab.SETTINGS && !showFolderSettings)) {
+        tabIndex = Tab.LIBRARY.ordinal
     }
     BackHandler(enabled = !showNowPlaying && tab == Tab.SETTINGS && showFolderSettings) {
         showFolderSettings = false
@@ -295,50 +311,21 @@ fun SonoraApp(
             bottomBar = {
                 if (hasPermission) {
                     Column {
-                        if (playerState.hasMedia) {
-                            MiniPlayer(
-                                state = playerState,
-                                unknownArtist = unknownArtist,
-                                positionProvider = playerViewModel::currentPositionMs,
-                                onToggle = playerViewModel::togglePlayPause,
-                                onOpen = { showNowPlaying = true },
-                            )
-                        }
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                        val navItemColors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = MaterialTheme.colorScheme.primary,
-                            selectedTextColor = MaterialTheme.colorScheme.primary,
-                            indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
-                            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        NavigationBar(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-                            tonalElevation = 0.dp,
-                        ) {
-                            Tab.entries.forEach { entry ->
-                                NavigationBarItem(
-                                    selected = entry == tab,
-                                    onClick = {
-                                        // Tapping the current tab again leaves an open list.
-                                        if (entry == tab) {
-                                            openBrowseKey = null
-                                            openPlaylistId = null
-                                            openSmartIndex = -1
-                                            showFolderSettings = false
-                                        }
-                                        tabIndex = entry.ordinal
-                                    },
-                                    icon = {
-                                        Icon(
-                                            painter = painterResource(entry.icon),
-                                            contentDescription = null,
-                                        )
-                                    },
-                                    label = { Text(stringResource(entry.label)) },
-                                    colors = navItemColors,
-                                )
+                        FloatingNavBar(
+                            selected = if (tab == Tab.SETTINGS || tab == Tab.SEARCH) Tab.LIBRARY else tab,
+                            player = playerState,
+                            positionProvider = playerViewModel::currentPositionMs,
+                            onOpenPlayer = { showNowPlaying = true },
+                            onToggle = playerViewModel::togglePlayPause,
+                        ) { entry ->
+                            // Tapping the current tab again leaves an open list.
+                            if (entry == tab) {
+                                openBrowseKey = null
+                                openPlaylistId = null
+                                openSmartIndex = -1
+                                showFolderSettings = false
                             }
+                            tabIndex = entry.ordinal
                         }
                     }
                 }
@@ -367,6 +354,7 @@ fun SonoraApp(
                         Tab.LIBRARY -> LibraryStateContent(
                             state = libraryState,
                             onRetry = libraryViewModel::refresh,
+                            onSettings = { tabIndex = Tab.SETTINGS.ordinal },
                         ) { songs ->
                             val mode = LibraryMode.entries[
                                 libraryModeIndex.coerceIn(0, LibraryMode.entries.size - 1),
@@ -400,8 +388,14 @@ fun SonoraApp(
 
                             Column(modifier = Modifier.fillMaxSize()) {
                                 if (!inDetail) {
-                                    LibraryModeChips(
+                                    LibraryModeTabs(
                                         selected = mode,
+                                        trailing = {
+                                            IconButton(onClick = { tabIndex = Tab.SEARCH.ordinal }) {
+                                                Icon(painterResource(R.drawable.ic_search), stringResource(R.string.tab_search))
+                                            }
+                                            SettingsButton { tabIndex = Tab.SETTINGS.ordinal }
+                                        },
                                         onSelect = {
                                             libraryModeIndex = it.ordinal
                                             openBrowseKey = null
@@ -497,7 +491,8 @@ fun SonoraApp(
 
                                         else -> when (mode) {
                                             LibraryMode.SONGS -> LibraryScreen(
-                                                title = stringResource(R.string.library_title),
+                                                title = null,
+                                                showSearch = false,
                                                 songs = songs,
                                                 controls = libraryViewModel.songControls,
                                                 favoriteIds = favoriteIds,
@@ -528,6 +523,27 @@ fun SonoraApp(
                                     }
                                 }
                             }
+                        }
+
+                        Tab.SEARCH -> LibraryStateContent(
+                            state = libraryState,
+                            onRetry = libraryViewModel::refresh,
+                        ) { songs ->
+                            LibraryScreen(
+                                title = null,
+                                searchPage = true,
+                                onBack = { tabIndex = Tab.LIBRARY.ordinal },
+                                songs = songs,
+                                controls = libraryViewModel.searchControls,
+                                favoriteIds = favoriteIds,
+                                emptyTitle = stringResource(R.string.empty_title),
+                                emptyBody = stringResource(R.string.empty_body),
+                                onSongClick = playerViewModel::playSongs,
+                                onToggleFavorite = libraryViewModel::toggleFavorite,
+                                onPlayNext = playNext,
+                                onAddToQueue = addToQueue,
+                                onAddToPlaylist = { songToAdd = it },
+                            )
                         }
 
                         Tab.FAVORITES -> LibraryStateContent(
@@ -647,7 +663,11 @@ fun SonoraApp(
                                     },
                                 )
                             } else {
-                                SettingsScreen(
+                                Column {
+                                    IconButton(onClick = { tabIndex = Tab.LIBRARY.ordinal }) {
+                                        Icon(painterResource(R.drawable.ic_arrow_back), stringResource(R.string.back))
+                                    }
+                                    SettingsScreen(
                                     settings = settings,
                                     folderCount = folders.size,
                                     onThemeMode = { mode ->
@@ -664,6 +684,7 @@ fun SonoraApp(
                                     },
                                     onOpenFolders = { showFolderSettings = true },
                                 )
+                                }
                             }
                         }
                     }
@@ -718,6 +739,7 @@ fun SonoraApp(
 private fun LibraryStateContent(
     state: LibraryUiState,
     onRetry: () -> Unit,
+    onSettings: (() -> Unit)? = null,
     content: @Composable (List<Song>) -> Unit,
 ) {
     when (state) {
@@ -744,15 +766,21 @@ private fun LibraryStateContent(
 
         is LibraryUiState.Ready -> content(state.songs)
     }
+    // Settings must stay reachable when there is no list to put the gear above.
+    if (onSettings != null && state !is LibraryUiState.Ready) {
+        Box(Modifier.fillMaxWidth().padding(4.dp), contentAlignment = Alignment.TopEnd) {
+            SettingsButton(onSettings)
+        }
+    }
 }
 
+/** The current song's cover, ringed by how far it has played. Tapping it opens Now Playing. */
 @Composable
-private fun MiniPlayer(
+private fun NowPlayingArt(
     state: PlayerUiState,
-    unknownArtist: String,
     positionProvider: () -> Long,
-    onToggle: () -> Unit,
-    onOpen: () -> Unit,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     var positionMs by remember { mutableLongStateOf(0L) }
     val playing = state.isPlaying
@@ -768,78 +796,105 @@ private fun MiniPlayer(
     } else {
         0f
     }
-    val accent = MaterialTheme.colorScheme.primary
+    Box(
+        modifier = modifier
+            .clip(CircleShape)
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = state.title },
+        contentAlignment = Alignment.Center,
+    ) {
+        CircularProgressIndicator(
+            progress = { fraction },
+            modifier = Modifier.size(42.dp),
+            color = Color(0xFFF2AD42),
+            strokeWidth = 2.dp,
+            trackColor = Color.White.copy(alpha = 0.15f),
+        )
+        AlbumArt(
+            albumId = state.albumId,
+            songId = state.mediaId.toLongOrNull() ?: 0L,
+            modifier = Modifier.size(34.dp),
+            requestPx = 160,
+            shape = CircleShape,
+        )
+    }
+}
 
+/** A floating, icon-only bar like Instagram's. Dark in both themes. */
+@Composable
+private fun FloatingNavBar(
+    selected: Tab,
+    player: PlayerUiState,
+    positionProvider: () -> Long,
+    onOpenPlayer: () -> Unit,
+    onToggle: () -> Unit,
+    onSelect: (Tab) -> Unit,
+) {
     Surface(
         modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 10.dp, vertical = 6.dp),
-        shape = RoundedCornerShape(22.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            .navigationBarsPadding()
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .fillMaxWidth(),
+        shape = CircleShape,
+        color = Color(0xFF1C2022),
+        contentColor = Color.White,
     ) {
-        Column {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable(onClick = onOpen)
-                    .padding(start = 10.dp, top = 8.dp, end = 10.dp, bottom = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                AlbumArt(
-                    albumId = state.albumId,
-                    songId = state.mediaId.toLongOrNull() ?: 0L,
-                    modifier = Modifier.size(46.dp),
-                    requestPx = 160,
-                    shape = RoundedCornerShape(12.dp),
-                )
-                Spacer(modifier = Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = state.title,
-                        style = MaterialTheme.typography.titleSmall,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = state.artist ?: unknownArtist,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+        BoxWithConstraints(Modifier.padding(6.dp).height(52.dp)) {
+            val items = listOf(Tab.LIBRARY, Tab.PLAYLISTS, Tab.FAVORITES)
+            // The player takes two more slots once a song is loaded.
+            val itemWidth = maxWidth / (items.size + (if (player.hasMedia) 2 else 0))
+            val indicatorX by animateDpAsState(itemWidth * items.indexOf(selected), tween(250), label = "tab")
+            // The highlight slides to the selected tab.
+            Box(
+                Modifier
+                    .offset(x = indicatorX)
+                    .width(itemWidth)
+                    .fillMaxHeight()
+                    .background(Color.White.copy(alpha = 0.10f), CircleShape),
+            )
+            Row(Modifier.fillMaxSize()) {
+                items.forEach { tab ->
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .clip(CircleShape)
+                            .selectable(selected = tab == selected, role = Role.Tab) { onSelect(tab) },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            painterResource(if (tab == selected) tab.selectedIcon else tab.icon),
+                            contentDescription = stringResource(tab.label),
+                            modifier = Modifier.size(26.dp),
+                        )
+                    }
                 }
-                Box(
-                    modifier = Modifier
-                        .size(42.dp)
-                        .glow(accent, radius = 34.dp, alpha = 0.40f)
-                        .clip(CircleShape)
-                        .background(accentBrush())
-                        .clickable(role = Role.Button, onClick = onToggle),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        painter = painterResource(
-                            if (state.isPlaying) R.drawable.ic_pause else R.drawable.ic_play,
-                        ),
-                        contentDescription = stringResource(
-                            if (state.isPlaying) R.string.pause else R.string.play,
-                        ),
-                        tint = MaterialTheme.colorScheme.onPrimary,
-                        modifier = Modifier.size(24.dp),
-                    )
+                if (player.hasMedia) {
+                    NowPlayingArt(player, positionProvider, onOpenPlayer, Modifier.weight(1f).fillMaxHeight())
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .clip(CircleShape)
+                            .clickable(role = Role.Button, onClick = onToggle),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            painterResource(if (player.isPlaying) R.drawable.ic_pause else R.drawable.ic_play),
+                            stringResource(if (player.isPlaying) R.string.pause else R.string.play),
+                            Modifier.size(28.dp),
+                        )
+                    }
                 }
-            }
-            // A thin progress line along the bottom edge.
-            Box(modifier = Modifier.fillMaxWidth().height(2.dp)) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxHeight()
-                        .fillMaxWidth(fraction)
-                        .background(accentBrush()),
-                )
             }
         }
+    }
+}
+
+@Composable
+private fun SettingsButton(onClick: () -> Unit) {
+    IconButton(onClick = onClick) {
+        Icon(painterResource(R.drawable.ic_nav_settings), stringResource(R.string.tab_settings))
     }
 }
 

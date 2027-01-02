@@ -1,5 +1,10 @@
 package com.nikhil.sonora.ui.browse
 
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.selection.selectable
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -58,37 +63,49 @@ enum class LibraryMode(@StringRes val label: Int) {
 
 /** The row of chips at the top of the Library tab. */
 @Composable
-fun LibraryModeChips(
+fun LibraryModeTabs(
     selected: LibraryMode,
     onSelect: (LibraryMode) -> Unit,
+    trailing: @Composable () -> Unit,
 ) {
     Row(
+        modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+    Row(
         modifier = Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+            .weight(1f)
+            .horizontalScroll(rememberScrollState()),
     ) {
         LibraryMode.entries.forEach { mode ->
-            FilterChip(
-                selected = mode == selected,
-                onClick = { onSelect(mode) },
-                label = { Text(stringResource(mode.label)) },
-                colors = FilterChipDefaults.filterChipColors(
-                    selectedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.20f),
-                    selectedLabelColor = MaterialTheme.colorScheme.primary,
-                ),
-            )
+            val on = mode == selected
+            Column(
+                modifier = Modifier
+                    .clip(MaterialTheme.shapes.small)
+                    .selectable(selected = on, role = Role.Tab) { onSelect(mode) }
+                    .padding(horizontal = 4.dp, vertical = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    text = stringResource(mode.label),
+                    style = MaterialTheme.typography.titleLarge.copy(fontSize = 18.sp),
+                    color = if (on) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(4.dp))
+                Box(
+                    Modifier
+                        .size(width = 16.dp, height = 3.dp)
+                        .background(if (on) MaterialTheme.colorScheme.primary else Color.Transparent, CircleShape),
+                )
+            }
         }
+    }
+        trailing()
     }
 }
 
 @Composable
-private fun ListHeader(title: String, count: String) {
-    ScreenTitle(
-        text = title,
-        modifier = Modifier.padding(start = 16.dp, top = 8.dp, end = 16.dp),
-    )
+private fun ListHeader(count: String) {
     Text(
         text = count,
         style = MaterialTheme.typography.bodyMedium,
@@ -109,7 +126,6 @@ fun AlbumsScreen(
 
     Column(modifier = Modifier.fillMaxSize()) {
         ListHeader(
-            title = stringResource(R.string.albums_title),
             count = albumCountText(albums.size),
         )
         LazyVerticalGrid(
@@ -120,46 +136,27 @@ fun AlbumsScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             items(albums, key = { it.key }) { album ->
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(1f)
-                        .clip(RoundedCornerShape(20.dp))
-                        .clickable { onOpen(album) },
-                ) {
+                Column(Modifier.clickable { onOpen(album) }) {
                     AlbumArt(
                         albumId = album.albumId,
                         songId = album.artSongId,
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier.fillMaxWidth().aspectRatio(1f),
                         requestPx = 320,
-                        shape = RoundedCornerShape(20.dp),
                     )
-                    Column(
-                        modifier = Modifier
-                            .align(Alignment.BottomStart)
-                            .fillMaxWidth()
-                            .background(
-                                Brush.verticalGradient(
-                                    listOf(Color.Transparent, Color.Black.copy(alpha = 0.85f)),
-                                ),
-                            )
-                            .padding(start = 12.dp, top = 28.dp, end = 12.dp, bottom = 10.dp),
-                    ) {
-                        Text(
-                            text = album.title ?: unknownAlbum,
-                            style = MaterialTheme.typography.titleSmall,
-                            color = Color.White,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            text = album.artist ?: if (album.variousArtists) variousArtists else unknownArtist,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Color.White.copy(alpha = 0.7f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
+                    Text(
+                        text = album.title ?: unknownAlbum,
+                        style = MaterialTheme.typography.titleSmall,
+                        modifier = Modifier.padding(top = 8.dp),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = album.artist ?: if (album.variousArtists) variousArtists else unknownArtist,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
         }
@@ -176,7 +173,6 @@ fun ArtistsScreen(
 
     Column(modifier = Modifier.fillMaxSize()) {
         ListHeader(
-            title = stringResource(R.string.artists_title),
             count = artists.size.toString(),
         )
         LazyColumn(modifier = Modifier.fillMaxSize()) {
@@ -218,7 +214,6 @@ fun FoldersScreen(
 ) {
     Column(modifier = Modifier.fillMaxSize()) {
         ListHeader(
-            title = stringResource(R.string.folders_title),
             count = folders.size.toString(),
         )
         if (folders.isEmpty()) {

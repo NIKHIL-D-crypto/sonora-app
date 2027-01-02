@@ -1,5 +1,8 @@
 package com.nikhil.sonora.ui.player
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.foundation.Canvas
 import android.os.Build
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -57,9 +60,7 @@ import com.nikhil.sonora.playback.PlayerUiState
 import com.nikhil.sonora.playback.PlayerViewModel
 import com.nikhil.sonora.ui.components.AlbumArt
 import com.nikhil.sonora.ui.components.rememberAlbumArtBitmap
-import com.nikhil.sonora.ui.components.rememberGlowColor
 import com.nikhil.sonora.ui.theme.accentBrush
-import com.nikhil.sonora.ui.theme.glow
 import kotlinx.coroutines.delay
 
 @Composable
@@ -90,140 +91,94 @@ fun NowPlayingScreen(
     val sleepTimer by playerViewModel.sleepTimer.collectAsStateWithLifecycle()
     val inactive = MaterialTheme.colorScheme.onSurfaceVariant
     val active = MaterialTheme.colorScheme.primary
-    val background = MaterialTheme.colorScheme.background
-
-    // The cover, and the colour that stands out most in it (used for the glow).
     val songId = state.mediaId.toLongOrNull() ?: 0L
-    val cover = rememberAlbumArtBitmap(state.albumId, songId, requestPx = 1024)
-    val coverImage = remember(cover) { cover?.asImageBitmap() }
-    val glowColor = rememberGlowColor(cover) ?: active
-
     Surface(modifier = Modifier.fillMaxSize()) {
-        Box(modifier = Modifier.fillMaxSize()) {
-            // Backdrop: the cover, blurred and dimmed (Android 12 and newer can blur).
-            if (coverImage != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                Image(
-                    bitmap = coverImage,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .blur(56.dp)
-                        .alpha(0.45f),
-                )
-            }
-            // A wash of the cover's colour at the top that fades into the background.
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(
-                                glowColor.copy(alpha = 0.30f),
-                                background.copy(alpha = 0.55f),
-                                background,
-                            ),
-                        ),
-                    ),
-            )
-
             Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .safeDrawingPadding()
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 24.dp, vertical = 8.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = onClose) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_keyboard_arrow_down),
-                            contentDescription = stringResource(R.string.close),
-                            modifier = Modifier.size(32.dp),
-                        )
+                        Icon(painterResource(R.drawable.ic_keyboard_arrow_down), stringResource(R.string.close))
                     }
                     Text(
-                        text = stringResource(R.string.now_playing_label).uppercase(),
-                        style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 2.sp),
+                        text = state.album.orEmpty(),
+                        style = MaterialTheme.typography.titleSmall,
                         color = inactive,
                         textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
                     )
+                    Spacer(Modifier.size(48.dp))
+                }
+                Spacer(Modifier.height(16.dp))
+                AlbumArt(
+                    albumId = state.albumId,
+                    songId = songId,
+                    modifier = Modifier.fillMaxWidth().aspectRatio(1f),
+                    requestPx = 1024,
+                    shape = RoundedCornerShape(6.dp),
+                )
+                Spacer(Modifier.height(24.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(state.title, style = MaterialTheme.typography.headlineSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            state.artist ?: unknownArtist,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = inactive,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                     IconButton(onClick = onToggleFavorite) {
                         Icon(
-                            painter = painterResource(
-                                if (isFavorite) R.drawable.ic_favorite else R.drawable.ic_favorite_border,
-                            ),
-                            contentDescription = stringResource(
-                                if (isFavorite) R.string.favorite_remove else R.string.favorite_add,
-                            ),
+                            painterResource(if (isFavorite) R.drawable.ic_favorite else R.drawable.ic_favorite_border),
+                            stringResource(if (isFavorite) R.string.favorite_remove else R.string.favorite_add),
                             tint = if (isFavorite) active else inactive,
                         )
                     }
                 }
-
-                Spacer(modifier = Modifier.height(20.dp))
-
-                // The cover with a soft glow of its own colour behind it.
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(0.92f)
-                        .aspectRatio(1f)
-                        .glow(glowColor, radius = 240.dp, alpha = 0.50f),
-                ) {
-                    AlbumArt(
-                        albumId = state.albumId,
-                        songId = songId,
-                        modifier = Modifier.fillMaxSize(),
-                        requestPx = 1024,
-                        shape = RoundedCornerShape(28.dp),
+                Spacer(Modifier.height(16.dp))
+                // Seek bar drawn as a tuner dial: the slider thumb is the needle.
+                Box(contentAlignment = Alignment.Center) {
+                    val fraction = if (duration > 0L) shownPosition.toFloat() / duration else 0f
+                    val unplayed = MaterialTheme.colorScheme.outline
+                    Canvas(Modifier.fillMaxWidth().height(28.dp)) {
+                        for (i in 0..60) {
+                            val x = size.width * i / 60
+                            val h = size.height * (if (i % 5 == 0) 0.8f else 0.4f)
+                            drawLine(
+                                color = if (i <= fraction * 60) active else unplayed,
+                                start = Offset(x, (size.height - h) / 2),
+                                end = Offset(x, (size.height + h) / 2),
+                                strokeWidth = 2.dp.toPx(),
+                            )
+                        }
+                    }
+                    Slider(
+                        value = shownPosition.toFloat(),
+                        onValueChange = { value ->
+                            isDragging = true
+                            dragPositionMs = value.toLong()
+                        },
+                        onValueChangeFinished = {
+                            playerViewModel.seekTo(dragPositionMs)
+                            positionMs = dragPositionMs
+                            isDragging = false
+                        },
+                        valueRange = 0f..maxOf(duration, 1L).toFloat(),
+                        colors = SliderDefaults.colors(
+                            thumbColor = MaterialTheme.colorScheme.onSurface,
+                            activeTrackColor = Color.Transparent,
+                            inactiveTrackColor = Color.Transparent,
+                        ),
                     )
                 }
-
-                Spacer(modifier = Modifier.height(28.dp))
-
-                Text(
-                    text = state.title,
-                    style = MaterialTheme.typography.headlineSmall,
-                    textAlign = TextAlign.Center,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = listOfNotNull(state.artist ?: unknownArtist, state.album)
-                        .joinToString(" · "),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = inactive,
-                    textAlign = TextAlign.Center,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-
-                Spacer(modifier = Modifier.height(20.dp))
-
-                Slider(
-                    value = shownPosition.toFloat(),
-                    onValueChange = { value ->
-                        isDragging = true
-                        dragPositionMs = value.toLong()
-                    },
-                    onValueChangeFinished = {
-                        playerViewModel.seekTo(dragPositionMs)
-                        positionMs = dragPositionMs
-                        isDragging = false
-                    },
-                    valueRange = 0f..maxOf(duration, 1L).toFloat(),
-                    colors = SliderDefaults.colors(
-                        thumbColor = active,
-                        activeTrackColor = active,
-                        inactiveTrackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f),
-                    ),
-                )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -277,28 +232,21 @@ fun NowPlayingScreen(
                         )
                     }
 
-                    // The play button: a circle in the glowing accent gradient.
                     Box(
                         modifier = Modifier
-                            .size(76.dp)
-                            .glow(active, radius = 64.dp, alpha = 0.45f)
-                            .clip(CircleShape)
-                            .background(accentBrush())
+                            .size(72.dp)
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(MaterialTheme.colorScheme.onSurface)
                             .clickable(role = Role.Button, onClick = playerViewModel::togglePlayPause),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
-                            painter = painterResource(
-                                if (state.isPlaying) R.drawable.ic_pause else R.drawable.ic_play,
-                            ),
-                            contentDescription = stringResource(
-                                if (state.isPlaying) R.string.pause else R.string.play,
-                            ),
-                            tint = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier.size(38.dp),
+                            painterResource(if (state.isPlaying) R.drawable.ic_pause else R.drawable.ic_play),
+                            stringResource(if (state.isPlaying) R.string.pause else R.string.play),
+                            Modifier.size(36.dp),
+                            MaterialTheme.colorScheme.background,
                         )
                     }
-
                     IconButton(onClick = playerViewModel::skipToNext) {
                         Icon(
                             painter = painterResource(R.drawable.ic_skip_next),
@@ -348,6 +296,5 @@ fun NowPlayingScreen(
                     )
                 }
             }
-        }
     }
 }
